@@ -16,6 +16,19 @@ Protocols replace the procedural part of campaigns (spec §4):
 - Database: tables `protocols`, `protocol_procedures`, `campaign_protocols`, `sample_protocols`, `cpt_test_protocols` replace `campaign_procedures` and the fraction limits of `campaigns`; views `v_sample_procedures`, `v_sample_fractions`, `v_cpt_test_procedures` resolve standard, method and fraction limits per sample and per CPT test; `v_lab` takes them per sample. A fractions source with a year (`SR EN ISO 14688-1:2018`) now resolves its limits.
 - Examples: `proiect_A` uses protocols `LABY` and `CPT-X`; `proiect_B` uses `LABX-2016` (old laboratory), `LABY` (the same file as in `proiect_A`) and the delta protocol `LABY-PIP` on one sample.
 
+Laboratory data and plausibility:
+
+- `lab_index.non_plastic` (bool): `true` means a non-plastic soil; `wL` and `wP` must then be empty (E10 `non_plastic_with_limits`). A `true` value is an `atterberg` result, so its standard is required (E11).
+- E12 applies per row: a row has values either in `rho`/`rho_s` or in `gamma`/`gamma_s`, never in both; a file may hold both column groups. The importer converts `gamma`/`gamma_s` per row.
+- `lab_index.fines[%]`: the fraction finer than the `silt` limit, when sedimentation was not done; a row has either `fines` or `clay`/`silt` (E12).
+- `lab_index.cobbles[%]`: between the `gravel` and `cobbles` limits. `cobbles` added to the fractions registry (SR EN ISO 14688-1: 200 mm) and as an optional key of `upper_mm`. W04 sums clay + silt (or fines) + sand + gravel + cobbles.
+- New warning W08 (physical impossibilities from several columns of one row): `density_not_below_particle_density` (ρ ≥ ρs) and `saturation_above_limit` (Sr > 105 %, from w, ρ or γ/g, ρs or γs/g). Validation now has 20 rules.
+- W03 `coordinates_look_like_degrees`: every point has |easting| ≤ 180 and |northing| ≤ 90.
+- W06 `sample_crosses_boundary`: a sample interval crosses a layer boundary of its point; the unit is still derived from the reference depth.
+- E01 `vertical_datum_missing`: `project.vertical_datum` is required when a point has an elevation (planned for 0.1.1, now in 0.2).
+- Database: `lab_index` gains `non_plastic`, `fines`, `cobbles`; `protocols` and `v_sample_fractions` gain `cobbles_upper_mm`; `v_lab` shows the new columns and all fraction limits.
+- Spec §13: decisions 30–37 for version 0.2; decisions 5 and 10 revised.
+
 Validation and tools:
 
 - Unknown profiles: an unknown key in `[profiles]` is a warning (W02 `unknown_profile`), no longer a manifest schema error, so a package with a newer profile stays readable (spec §2).

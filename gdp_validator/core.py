@@ -17,6 +17,7 @@ def validate(path, draft: bool = False, lang: str | None = None, accept_newer: b
     if documents.run_manifest(ctx):
         documents.run_campaigns(ctx)
         tables.run(ctx)
+        documents.run_manifest_points(ctx)
         refs.run(ctx)
         depths.run(ctx)
         lab.run(ctx)

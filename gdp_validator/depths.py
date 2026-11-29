@@ -1,4 +1,4 @@
-"""Depths and layering: E07, E08, W01, W06, W07."""
+"""Depths and layering: E07, E08, W01, W06 (outside layers, crossing a boundary), W07."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -149,6 +149,15 @@ def _samples_in_layers(ctx: Context, layers_by_point: dict[str, list[Row]]) -> N
         if layer_of(layers, ref, final) is None:
             ctx.out.add("W06", "sample_outside_layers", t.path, row.line, t.col("depth_top"),
                         depth=format(ref, "g"), sample_id=row.cells.get("sample_id", ""), point_id=v["point_id"])
+        if v.get("depth_base") is None or v["depth_base"] <= v["depth_top"]:
+            continue
+        inside = sorted({lr.cells[f] for lr in layers for f in ("depth_top", "depth_base")
+                         if v["depth_top"] < lr.values[f] < v["depth_base"]}, key=float)
+        if inside:
+            ctx.out.add("W06", "sample_crosses_boundary", t.path, row.line, t.col("depth_base"),
+                        sample_id=row.cells.get("sample_id", ""), top=row.cells["depth_top"],
+                        base=row.cells["depth_base"], point_id=v["point_id"], boundary=", ".join(inside),
+                        depth=format(ref, "g"))
 
 
 def _units(ctx: Context) -> None:

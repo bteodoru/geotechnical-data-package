@@ -231,3 +231,16 @@ def _check_fractions(ctx: Context, path: str, fractions) -> None:
         ctx.out.add("E11", "fractions_source_unknown", path, None, "fractions.source", source=source)
     if "upper_mm" in fractions:
         ctx.out.add("E11", "upper_mm_not_custom", path, None, "fractions.upper_mm")
+
+
+def run_manifest_points(ctx: Context) -> None:
+    """Manifest against points.csv: E01 vertical_datum_missing, W03 coordinates_look_like_degrees."""
+    points = ctx.tables.get("points")
+    rows = points.rows if points else []
+    project = ctx.manifest.get("project") if isinstance(ctx.manifest, dict) else None
+    if isinstance(project, dict) and not project.get("vertical_datum") \
+            and any("elevation" in r.values for r in rows):
+        ctx.out.add("E01", "vertical_datum_missing", MANIFEST, None, "project.vertical_datum")
+    located = [r.values for r in rows if "easting" in r.values and "northing" in r.values]
+    if located and all(abs(v["easting"]) <= 180 and abs(v["northing"]) <= 90 for v in located):
+        ctx.out.add("W03", "coordinates_look_like_degrees", points.path, None, points.col("easting"))

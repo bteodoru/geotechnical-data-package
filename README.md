@@ -29,7 +29,7 @@ project.gdp  (zip)
 ├── layers.csv             described layering, each layer optionally in a unit
 ├── water.csv              groundwater observations
 ├── samples.csv            samples
-├── lab/index.csv          profile lab_index: one row per sample (w, wL, wP, rho|gamma, rho_s|gamma_s, fractions)
+├── lab/index.csv          profile lab_index: one row per sample (w, wL, wP, non_plastic, rho|gamma, rho_s|gamma_s, fractions)
 ├── cpt/tests.csv          profile cpt: one row per test
 ├── cpt/data/<test_id>.csv one dense series per test
 └── attachments/           optional: source documents (PDF, GEF…), referenced by source_file
@@ -155,7 +155,7 @@ python3 -m venv .venv && .venv/bin/pip install "jsonschema>=4.18"
 .venv/bin/python gdp_validate.py examples/proiect_A.gdp
 ```
 
-The validator applies all 19 rules of the schema: errors E01–E12 and warnings W01–W07. It reports every problem with its location:
+The validator applies all 20 rules of the schema: errors E01–E12 and warnings W01–W08. It reports every problem with its location:
 
 ```
 layers.csv:3:depth_base[m] E07 depth_base (0.50) <= depth_top (0.60)

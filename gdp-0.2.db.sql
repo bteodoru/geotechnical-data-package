@@ -39,6 +39,7 @@ CREATE TABLE protocols (
   silt_upper_mm    REAL,
   sand_upper_mm    REAL,
   gravel_upper_mm  REAL,
+  cobbles_upper_mm REAL,
   PRIMARY KEY (project_key, protocol_id)
 );
 
@@ -138,12 +139,15 @@ CREATE TABLE lab_index (
   w REAL, -- [%]
   wL REAL, -- [%]
   wP REAL, -- [%]
+  non_plastic INTEGER,
   rho REAL, -- [Mg/m3]
   rho_s REAL, -- [Mg/m3]
   clay REAL, -- [%]
   silt REAL, -- [%]
+  fines REAL, -- [%]
   sand REAL, -- [%]
   gravel REAL, -- [%]
+  cobbles REAL, -- [%]
   source_file TEXT,
   remarks TEXT,
   PRIMARY KEY (project_key, sample_id),
@@ -247,12 +251,12 @@ WHERE priority = (SELECT min(d.priority) FROM c d
 CREATE VIEW v_sample_fractions AS
 WITH c AS (
   SELECT k.project_key, k.sample_id, k.priority, pt.protocol_id, pt.fractions_source,
-         pt.clay_upper_mm, pt.silt_upper_mm, pt.sand_upper_mm, pt.gravel_upper_mm
+         pt.clay_upper_mm, pt.silt_upper_mm, pt.sand_upper_mm, pt.gravel_upper_mm, pt.cobbles_upper_mm
   FROM v_sample_protocol_candidates k
   JOIN protocols pt ON pt.project_key = k.project_key AND pt.protocol_id = k.protocol_id
   WHERE pt.fractions_source IS NOT NULL)
 SELECT project_key, sample_id, protocol_id, fractions_source,
-       clay_upper_mm, silt_upper_mm, sand_upper_mm, gravel_upper_mm
+       clay_upper_mm, silt_upper_mm, sand_upper_mm, gravel_upper_mm, cobbles_upper_mm
 FROM c
 WHERE priority = (SELECT min(d.priority) FROM c d
                   WHERE d.project_key = c.project_key AND d.sample_id = c.sample_id);
@@ -281,8 +285,10 @@ WHERE priority = (SELECT min(d.priority) FROM c d
 -- Laboratory results with their full context: unit, campaign, grain-size limits, liquid limit method.
 CREATE VIEW v_lab AS
 SELECT c.project_id, c.sample_id, c.point_id, c.depth_ref, c.unit_id, c.campaign_id,
-       li.w, li.wL, li.wP, li.rho, li.rho_s, li.clay, li.silt, li.sand, li.gravel,
-       f.fractions_source, f.clay_upper_mm,
+       li.w, li.wL, li.wP, li.non_plastic, li.rho, li.rho_s,
+       li.clay, li.silt, li.fines, li.sand, li.gravel, li.cobbles,
+       f.fractions_source, f.clay_upper_mm, f.silt_upper_mm, f.sand_upper_mm, f.gravel_upper_mm,
+       f.cobbles_upper_mm,
        (SELECT q.method FROM v_sample_procedures q
          WHERE q.project_key = c.project_key AND q.sample_id = c.sample_id
            AND q.test = 'atterberg') AS wL_method

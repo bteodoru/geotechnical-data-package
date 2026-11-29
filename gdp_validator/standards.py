@@ -6,7 +6,13 @@ from .context import Context
 from .documents import FRACTIONS_REGISTRY, TESTS, check_conflicts
 from .schema import SCHEMA
 
-LAB_TESTS = {f["name"]: f["test"] for f in SCHEMA["tables"]["lab_index"]["fields"] if "test" in f}
+LAB_FIELDS = [f for f in SCHEMA["tables"]["lab_index"]["fields"] if "test" in f]
+
+
+def lab_tests(values: dict) -> set[str]:
+    """Tests with data in a lab_index row; a field with data_if counts only when it has that value."""
+    return {f["test"] for f in LAB_FIELDS
+            if f["name"] in values and ("data_if" not in f or values[f["name"]] == f["data_if"])}
 
 
 def data_rows(ctx: Context):
@@ -16,7 +22,7 @@ def data_rows(ctx: Context):
         sample = ctx.row_by_key("samples", "sample_id", row.values.get("sample_id"))
         if sample is None:
             continue
-        tests = {test for field, test in LAB_TESTS.items() if field in row.values}
+        tests = lab_tests(row.values)
         if "grain_size" in tests:
             tests.add("fractions")
         yield ctx.sample_campaign(sample.values["sample_id"]), sample.values.get("protocol", []), tests

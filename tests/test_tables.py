@@ -11,8 +11,6 @@ CASES = [
     (L, "depth_base[m]", "depth_base[cm]", ("error", "E03", "wrong_unit", L, 1, "depth_base[cm]")),
     ("cpt/tests.csv", "area_ratio", "area_ratio[%]", ("error", "E03", "wrong_unit", "cpt/tests.csv", 1, "area_ratio[%]")),
     (L, ",unit\n", ",unit[\n", ("error", "E03", "bad_header", L, 1, "unit[")),
-    ("lab/index.csv", "rho_s[Mg/m3],clay", "rho_s[Mg/m3],gamma[kN/m3],clay",
-     ("error", "E12", "both_groups", "lab/index.csv", 1, "gamma[kN/m3]")),
     ("points.csv", ",remarks\n", ",remark\n", ("warning", "W02", "unknown_column", "points.csv", 1, "remark")),
     (L, "F1,0.60,3.80", "F1,0.6O,3.80", ("error", "E04", "bad_value", L, 3, "depth_top[m]")),
     (L, "F1,0.60,3.80", 'F1,"0,60",3.80', ("error", "E04", "decimal_mark", L, 3, "depth_top[m]")),

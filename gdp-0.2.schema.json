@@ -12,6 +12,11 @@
       "value": 9.81,
       "unit": "m/s2",
       "use": "rho <-> gamma conversion"
+    },
+    "rho_w": {
+      "value": 1.0,
+      "unit": "Mg/m3",
+      "use": "degree of saturation (W08)"
     }
   },
   "types": {
@@ -153,8 +158,10 @@
         "quantities": [
           "clay",
           "silt",
+          "fines",
           "sand",
-          "gravel"
+          "gravel",
+          "cobbles"
         ],
         "reference_standard": "SR EN ISO 17892-4",
         "methods": [
@@ -169,7 +176,8 @@
       "atterberg": {
         "quantities": [
           "wL",
-          "wP"
+          "wP",
+          "non_plastic"
         ],
         "reference_standard": "SR EN ISO 17892-12",
         "methods": [
@@ -208,7 +216,8 @@
         "clay": 0.002,
         "silt": 0.063,
         "sand": 2.0,
-        "gravel": 63.0
+        "gravel": 63.0,
+        "cobbles": 200.0
       }
     },
     "standards_registry": [
@@ -476,6 +485,10 @@
                     "exclusiveMinimum": 0
                   },
                   "gravel": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "cobbles": {
                     "type": "number",
                     "exclusiveMinimum": 0
                   }
@@ -875,6 +888,7 @@
       "exclusive_groups": [
         {
           "rule": "E12",
+          "scope": "row",
           "options": [
             [
               "rho",
@@ -883,6 +897,19 @@
             [
               "gamma",
               "gamma_s"
+            ]
+          ]
+        },
+        {
+          "rule": "E12",
+          "scope": "row",
+          "options": [
+            [
+              "fines"
+            ],
+            [
+              "clay",
+              "silt"
             ]
           ]
         }
@@ -910,6 +937,13 @@
           "type": "number",
           "unit": "%",
           "test": "atterberg"
+        },
+        {
+          "name": "non_plastic",
+          "type": "bool",
+          "test": "atterberg",
+          "data_if": true,
+          "description": "true = the soil is non-plastic: wL and wP stay empty. A true value is an atterberg result, so the atterberg standard is required."
         },
         {
           "name": "rho",
@@ -948,6 +982,13 @@
           "test": "grain_size"
         },
         {
+          "name": "fines",
+          "type": "number",
+          "unit": "%",
+          "test": "grain_size",
+          "description": "Fraction finer than the silt upper limit, when sedimentation was not done. A row has either fines or clay/silt."
+        },
+        {
           "name": "sand",
           "type": "number",
           "unit": "%",
@@ -958,6 +999,13 @@
           "type": "number",
           "unit": "%",
           "test": "grain_size"
+        },
+        {
+          "name": "cobbles",
+          "type": "number",
+          "unit": "%",
+          "test": "grain_size",
+          "description": "Between the gravel and cobbles upper limits."
         },
         {
           "name": "source_file",
@@ -1121,7 +1169,7 @@
     {
       "code": "E01",
       "level": "error",
-      "text": "manifest.toml, the campaign files and the protocol files are valid TOML and match their schemas (format, version, project.uuid, project.id, project.name, project.crs).",
+      "text": "manifest.toml, the campaign files and the protocol files are valid TOML and match their schemas (format, version, project.uuid, project.id, project.name, project.crs); project.vertical_datum is present when a point has an elevation.",
       "checks": {
         "manifest_missing": {
           "message": "manifest.toml not found",
@@ -1142,6 +1190,10 @@
         },
         "version_unsupported": {
           "message": "version {version} is not supported (expected {expected})"
+        },
+        "vertical_datum_missing": {
+          "message": "points have elevations, but project.vertical_datum is missing",
+          "missing": true
         }
       }
     },
@@ -1317,7 +1369,7 @@
     {
       "code": "E10",
       "level": "error",
-      "text": "Codes come from the vocabularies; wL >= wP; protocol test keys and methods from the vocabulary or prefixed x_.",
+      "text": "Codes come from the vocabularies; wL >= wP; a non-plastic row has no wL or wP; protocol test keys and methods from the vocabulary or prefixed x_.",
       "checks": {
         "unknown_code": {
           "message": "{value} is not in {vocabulary} (allowed: {allowed})"
@@ -1330,6 +1382,9 @@
         },
         "unknown_method": {
           "message": "method {method} is not valid for {test} (allowed: {allowed})"
+        },
+        "non_plastic_with_limits": {
+          "message": "non_plastic is true, but {column} has a value ({value})"
         }
       }
     },
@@ -1368,10 +1423,10 @@
     {
       "code": "E12",
       "level": "error",
-      "text": "lab_index has either rho/rho_s or gamma/gamma_s.",
+      "text": "A lab_index row has either rho/rho_s or gamma/gamma_s, and either fines or clay/silt, never both; both column groups may be present in the file.",
       "checks": {
         "both_groups": {
-          "message": "lab_index has both {first} and {second}"
+          "message": "{first} and {second} both have a value in this row"
         }
       }
     },
@@ -1413,7 +1468,7 @@
     {
       "code": "W03",
       "level": "warning",
-      "text": "Values outside plausible ranges.",
+      "text": "Values outside plausible ranges; coordinates that look like degrees.",
       "ranges": {
         "w": [
           0,
@@ -1435,13 +1490,16 @@
       "checks": {
         "implausible": {
           "message": "{column} = {value} outside the plausible range [{min}, {max}]"
+        },
+        "coordinates_look_like_degrees": {
+          "message": "every point has |easting| <= 180 and |northing| <= 90: the coordinates look like degrees, but project.crs must be a projected CRS in metres"
         }
       }
     },
     {
       "code": "W04",
       "level": "warning",
-      "text": "Grain-size fractions sum differs from 100 % by more than 1 %.",
+      "text": "Grain-size fractions (clay + silt, or fines, + sand + gravel + cobbles) sum to a value that differs from 100 % by more than 1 %.",
       "checks": {
         "fractions_sum": {
           "message": "grain-size fractions sum to {sum} %"
@@ -1461,10 +1519,13 @@
     {
       "code": "W06",
       "level": "warning",
-      "text": "Sample whose reference depth falls in no layer.",
+      "text": "Sample whose reference depth falls in no layer, or whose interval crosses a layer boundary.",
       "checks": {
         "sample_outside_layers": {
           "message": "reference depth {depth} of sample {sample_id} falls in no layer of point {point_id}"
+        },
+        "sample_crosses_boundary": {
+          "message": "sample {sample_id} [{top}, {base}] crosses a layer boundary of point {point_id} ({boundary}); its unit is taken at the reference depth {depth}"
         }
       }
     },
@@ -1475,6 +1536,22 @@
       "checks": {
         "layer_without_unit": {
           "message": "layer has no unit although units.csv exists"
+        }
+      }
+    },
+    {
+      "code": "W08",
+      "level": "warning",
+      "text": "Physical impossibilities that follow from several columns of one lab_index row: a bulk density not below the particle density, or a degree of saturation above the limit. Sr is computed from w, rho (or gamma/g) and rho_s (or gamma_s/g): e = rho_s (1 + w) / rho - 1, Sr = w rho_s / (e rho_w).",
+      "limits": {
+        "Sr_max": 105
+      },
+      "checks": {
+        "density_not_below_particle_density": {
+          "message": "{bulk} ({value}) is not below {solid} ({solid_value}): impossible for a soil"
+        },
+        "saturation_above_limit": {
+          "message": "degree of saturation Sr = {sr} % > {max} % (from w, {bulk} and {solid} of this row)"
         }
       }
     }

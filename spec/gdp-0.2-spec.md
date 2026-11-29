@@ -106,7 +106,7 @@ name           = "Clădire socială, extindere anexă"    # required
 location       = "Iași, jud. Iași"
 client         = ""
 crs            = "EPSG:3844"                           # required
-vertical_datum = "Marea Neagră 1975"                   # required if there are elevations
+vertical_datum = "Marea Neagră 1975"                   # required if there are elevations (E01)
 
 [producer]
 organisation = ""
@@ -234,8 +234,8 @@ The vocabulary is closed. A protocol file uses only the keys and codes below, pl
 | `water_content`    | `w`                              | SR EN ISO 17892-1  | — (a single method)                                                                              |
 | `bulk_density`     | `rho` / `gamma`                  | SR EN ISO 17892-2  | `linear_measurement`, `immersion`, `fluid_displacement`                                          |
 | `particle_density` | `rho_s` / `gamma_s`              | SR EN ISO 17892-3  | `fluid_pycnometer`, `gas_pycnometer`                                                             |
-| `grain_size`       | `clay`, `silt`, `sand`, `gravel` | SR EN ISO 17892-4  | `sieving`, `sieving_hydrometer`, `sieving_pipette`, `hydrometer`, `pipette`, `laser_diffraction` |
-| `atterberg`        | `wL`, `wP`                       | SR EN ISO 17892-12 | `fall_cone`, `casagrande` (the method refers to wL)                                              |
+| `grain_size`       | `clay`, `silt`, `fines`, `sand`, `gravel`, `cobbles` | SR EN ISO 17892-4  | `sieving`, `sieving_hydrometer`, `sieving_pipette`, `hydrometer`, `pipette`, `laser_diffraction` |
+| `atterberg`        | `wL`, `wP`, `non_plastic`        | SR EN ISO 17892-12 | `fall_cone`, `casagrande` (the method refers to wL)                                              |
 | `cpt`              | profile `cpt`                    | SR EN ISO 22476-1  | —                                                                                                |
 
 The methods are those described in each standard: three for density ([ISO 17892-2](https://www.iso.org/standard/55244.html)), two pycnometers ([ISO 17892-3](https://www.iso.org/standard/55245.html)), sieving and two sedimentation methods ([ISO 17892-4](https://www.iso.org/standard/55246.html)), the fall cone and the Casagrande cup ([ISO 17892-12](https://www.iso.org/standard/72017.html)). Three further rules:
@@ -395,18 +395,21 @@ One row per sample, with one column for each measured quantity. This is the form
 | `w[%]`                             | number   | Natural water content.                                                         |
 | `wL[%]`                            | number   | Liquid limit.                                                                  |
 | `wP[%]`                            | number   | Plastic limit.                                                                 |
+| `non_plastic`                      | bool     | `true` = non-plastic soil: `wL` and `wP` stay empty (E10). A `true` value is an `atterberg` result, so its standard is required (E11). |
 | `rho[Mg/m3]` or `gamma[kN/m3]`     | number   | Bulk density, or bulk unit weight, in the natural state.                       |
 | `rho_s[Mg/m3]` or `gamma_s[kN/m3]` | number   | Particle density, or unit weight of the solid particles.                       |
 | `clay[%]`                          | number   | Fraction below the `clay` limit of the `[fractions]` that applies to the sample (4.4). |
 | `silt[%]`                          | number   | Between the `clay` and `silt` limits.                                          |
+| `fines[%]`                         | number   | Below the `silt` limit, when sedimentation was not done. A row has either `fines` or `clay`/`silt` (E12). |
 | `sand[%]`                          | number   | Between the `silt` and `sand` limits.                                          |
 | `gravel[%]`                        | number   | Between the `sand` and `gravel` limits.                                        |
+| `cobbles[%]`                       | number   | Between the `gravel` and `cobbles` limits.                                     |
 | `source_file`                      | file_ref | The laboratory report in `attachments/` (5.6).                                 |
 | `remarks`                          | text     | Remarks.                                                                       |
 
-The header decides between density and unit weight. A `lab_index` file holds either the pair `rho`/`rho_s` or the pair `gamma`/`gamma_s`, never both (E12). For the conversion between them, the specification fixes g = 9.81 m/s², so that all implementations give the same result. The standard and the method do not appear in the table: they come from the protocols of the sample and of its campaign (section 4.4).
+Each row gives either densities or unit weights: it holds values in the pair `rho`/`rho_s` or in the pair `gamma`/`gamma_s`, never in both (E12). A file may have both groups of columns, for example when the results of two laboratories are put together. For the conversion between them, the specification fixes g = 9.81 m/s², so that all implementations give the same result. The standard and the method do not appear in the table: they come from the protocols of the sample and of its campaign (section 4.4).
 
-IP, IC, e, n, Sr and ρd (or γd) were deliberately left out, because they are calculated from the columns above. The complete grain-size curve will be a separate profile, with one series per sample, built on the same model as the CPT series.
+IP, IC, e, n, Sr and ρd (or γd) were deliberately left out, because they are calculated from the columns above. The validator computes e and Sr from `w`, ρ and ρs of each row only to report impossible combinations (W08). The complete grain-size curve will be a separate profile, with one series per sample, built on the same model as the CPT series.
 
 ## 8. Spreadsheets (informative)
 
@@ -423,11 +426,11 @@ This section adds no rules. It describes the pitfalls met when a table is prepar
 
 ## 9. Validation rules
 
-Validation has 19 rules: 12 errors, which make the package invalid, and 7 warnings. All of them can be checked mechanically. No rule requires reading a separate document.
+Validation has 20 rules: 12 errors, which make the package invalid, and 8 warnings. All of them can be checked mechanically. No rule requires reading a separate document.
 
 | Code | Level   | Rule                                                                                                                                                                                  |
 | ---- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| E01  | error   | `manifest.toml` exists and has `format`, `version`, `project.uuid` (a valid UUID), `project.id`, `project.name`, `project.crs`. The manifest, the campaign files and the protocol files are valid TOML and match their schemas; test keys and methods belong to E10, fractions to E11. |
+| E01  | error   | `manifest.toml` exists and has `format`, `version`, `project.uuid` (a valid UUID), `project.id`, `project.name`, `project.crs`. The manifest, the campaign files and the protocol files are valid TOML and match their schemas; test keys and methods belong to E10, fractions to E11. When a point has an `elevation`, `project.vertical_datum` is present (`vertical_datum_missing`). |
 | E02  | error   | `points` has at least one row, and `campaigns/` has at least one file.                                                                                                                |
 | E03  | error   | Each table present is CSV in UTF-8, in one of the two dialects (3), and has all the required columns, with exact name and unit.                                                       |
 | E04  | error   | Values can be read as the column type (numbers with the decimal mark of the file's dialect, dates in ISO form), required fields are not empty, and values are within the bounds of their column (`out_of_bounds`): `final_depth`, `depth_top` in layers and samples and `depth` in CPT data, ≥ 0; `area_ratio` in [0, 1]. Identifiers have the form in 3 (`bad_id`), and those that are file names are not names reserved by Windows (`reserved_name`); `source_file` is a relative path (`bad_file_ref`). A list separated by `+` has no empty item (`empty_list_item`) and no repeated item (`duplicate_list_item`). |
@@ -436,16 +439,17 @@ Validation has 19 rules: 12 errors, which make the package invalid, and 7 warnin
 | E07  | error   | `depth_top < depth_base`, and all depths are ≤ `final_depth` of the point. A water depth may be negative (a level above ground level); the other depths are ≥ 0 (E04).              |
 | E08  | error   | The layers of a point do not overlap.                                                                                                                                                 |
 | E09  | error   | Every `test_id` has its data file, and every data file has a `test_id`. In each file, `depth` is strictly increasing.                                                                 |
-| E10  | error   | Values in `code` columns are in the code list, and `wL ≥ wP`. The keys in `[standards]` and `[methods]` of the protocol files and the method codes come from the vocabulary in 4.5 or have the `x_` prefix. |
+| E10  | error   | Values in `code` columns are in the code list, and `wL ≥ wP`. A row with `non_plastic = true` has no `wL` or `wP` (`non_plastic_with_limits`). The keys in `[standards]` and `[methods]` of the protocol files and the method codes come from the vocabulary in 4.5 or have the `x_` prefix. |
 | E11  | error   | For each test with data, a protocol of the row or of its campaign declares the test (4.4), and that protocol gives its standard in `[standards]` (a standard or `"unknown"`). Two protocols of the same list do not declare the same test (`protocol_conflict`). Grain-size data have a `[fractions]` section, resolved in the same way; `[fractions].source` is a known standard, or `"custom"` with a complete `upper_mm`. |
-| E12  | error   | `lab_index` holds either `rho`/`rho_s` or `gamma`/`gamma_s`, not both pairs.                                                                                                          |
+| E12  | error   | A `lab_index` row has values either in `rho`/`rho_s` or in `gamma`/`gamma_s`, and either in `fines` or in `clay`/`silt`, never in both; the file may have both groups of columns. |
 | W01  | warning | There are gaps between the layers of a point, or the layering does not start at 0 or does not reach `final_depth`.                                                                    |
 | W02  | warning | An unknown column without the `x_` prefix: it is not read, and it is probably a typing error. An unknown file outside `attachments/`. An unknown profile in `[profiles]`. A protocol file that no campaign and no row names (`unused_protocol`). |
-| W03  | warning | Values outside plausible ranges: `w > 150 %`, `qc > 100 MPa`, `rho` outside [1.2, 2.6] Mg/m³ (the equivalent in kN/m³ for `gamma`).                                                   |
-| W04  | warning | The sum of the grain-size fractions differs from 100 % by more than ±1 %.                                                                                                             |
+| W03  | warning | Values outside plausible ranges: `w > 150 %`, `qc > 100 MPa`, `rho` outside [1.2, 2.6] Mg/m³ (the equivalent in kN/m³ for `gamma`). When every point has \|`easting`\| ≤ 180 and \|`northing`\| ≤ 90, the coordinates look like degrees (`coordinates_look_like_degrees`). |
+| W04  | warning | The sum of the grain-size fractions (`clay` + `silt`, or `fines`, + `sand` + `gravel` + `cobbles`) differs from 100 % by more than ±1 %. |
 | W05  | warning | A standard in `[standards]` is not in the registry of the implementation. It may be a new standard, an old one or a misspelling.                                                      |
-| W06  | warning | The reference depth of a sample falls in no layer of the point, so its unit cannot be derived.                                                                                        |
+| W06  | warning | The reference depth of a sample falls in no layer of the point, so its unit cannot be derived. The interval of a sample crosses a layer boundary of its point (`sample_crosses_boundary`); its unit is still taken at the reference depth. |
 | W07  | warning | The package has `units.csv`, but a layer has no `unit`.                                                                                                                               |
+| W08  | warning | Physical impossibilities that follow from several columns of one `lab_index` row: a bulk density not below the particle density (`density_not_below_particle_density`), or a degree of saturation above 105 % (`saturation_above_limit`), with e = ρs(1 + w)/ρ − 1, Sr = w·ρs/(e·ρw), ρw = 1 Mg/m³, and γ/g where the row gives unit weights. W03 checks single values, W08 combinations; there is no narrow range for `rho_s`, because organic soils fall well below 2.4 Mg/m³. |
 
 The reference validator reports each problem with the file, the row and the column. Example: `layers.csv:14:depth_base[m] E07 depth_base (3.20) ≤ depth_top (3.40)`.
 
@@ -568,7 +572,7 @@ The multi-project database is generated from the schema and differs from the pac
 | ------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Keys               | Local identifier (`F1`)         | (`project_key`, `F1`); `project_key` is internal, `project.uuid` is the stable identifier                                 |
 | Campaign           | Optional for points             | The effective campaign is written explicitly, `NOT NULL`                                                                  |
-| Density            | `rho` or `gamma`                | Always `rho`, `rho_s`; `gamma` is converted with g = 9.81 m/s²                                                            |
+| Density            | `rho` or `gamma`, per row       | Always `rho`, `rho_s`; `gamma` is converted with g = 9.81 m/s²                                                            |
 | Procedural context | TOML files; protocol lists in campaign files and in `protocol` columns | The tables `campaigns`, `protocols` (with the grain-size limits resolved), `protocol_procedures` (protocol, test, standard, method) and the link tables `campaign_protocols`, `sample_protocols`, `cpt_test_protocols`; the views `v_sample_procedures`, `v_sample_fractions` and `v_cpt_test_procedures` resolve them per sample and per CPT test |
 
 The unit of samples and of CPT depths is obtained through the views `v_sample_context`, `v_lab` and `v_cpt`, with an interval join. Importing a package deletes in cascade the earlier data of the same `project.uuid` and replaces them. When that `project.uuid` is stored with a different `project.id`, the import is refused unless `--replace` is given: a manifest copied from another project would otherwise replace that project's data.
@@ -587,12 +591,12 @@ The decisions below record the reasons behind the format: those already taken, a
 | 2   | Canonical names are in English.                                              | The schema is language-neutral. Labels, synonyms and messages in a given language are in optional locale files, `locales/gdp-0.2.<lang>.json`, separate from the schema and from packages.                                  |
 | 3   | The format is called GDP, with the extension `.gdp`.                         | `.geo` is avoided, because Gmsh already uses it.                                                                                                                                                                            |
 | 4   | Units are fixed, with no `units` option.                                     | The unit is in the header, and the validator does no conversions (E03). Conversions are done once, in importers.                                                                                                            |
-| 5   | The choice between density and unit weight is made by the header.            | The pair `rho`/`rho_s` or `gamma`/`gamma_s` (E12), with g = 9.81 m/s² for the conversion.                                                                                                                                   |
+| 5   | The choice between density and unit weight is made per row, by the columns filled in. | The pair `rho`/`rho_s` or `gamma`/`gamma_s` in each row (E12), with g = 9.81 m/s² for the conversion. A file may hold both groups of columns. |
 | 6   | The manifest holds only the identity of the package.                         | The stages of the project are in `campaigns/<id>.toml`, and the procedural context in `protocols/<id>.toml`, one file per laboratory or contractor protocol (section 4).                                                   |
 | 7   | The procedural context is in protocols, independent of each other.           | The `[standards]`, `[methods]` and `[fractions]` sections of the protocol file. A protocol never refers to another protocol; there are no package-level defaults. A laboratory reuses its protocol files unchanged across projects. |
 | 8   | In each row, a test has one standard and one method, from one resolved protocol. | The row's protocols take precedence over the campaign's, per whole test; `[fractions]` is resolved in the same way (4.4, E11). A method that varies within a campaign is a delta protocol named on the rows concerned. There are no standard or method columns in the data tables. |
 | 9   | The campaign is named at the point; protocols at the campaign and, optionally, at the sample or the CPT test. | `points.campaign`, the `protocols` list of the campaign file, `samples.protocol` and `cpt/tests.protocol`. With a single campaign, `points.campaign` may be absent. |
-| 10  | Grain-size limits follow from the declared standard.                         | `[fractions].source`; `upper_mm` only for `"custom"`.                                                                                                                                                                       |
+| 10  | Grain-size limits follow from the declared standard.                         | `[fractions].source`; `upper_mm` only for `"custom"`, with an optional `cobbles` limit.                                                                                                                                                   |
 | 11  | The scope is limited to soils.                                               | Rocks (rock mechanics) have no profile in v0.2.                                                                                                                                                                             |
 | 12  | Samples tested in parallel or for verification are duplicated.               | Each duplicate is a new sample with a suffix (`F1-P2a`, `F1-P2bis`), in the campaign of its point, possibly with the protocol of another laboratory. The model keeps one row per sample.                                    |
 | 13  | Layers are grouped in geotechnical units.                                    | The optional table `units.csv` and the column `layers.unit`. Lenses and interbeds take the unit that hosts them. Fallback names, if `units` proves ambiguous with units of measurement: `geotechnical_units.csv` / `geotechnical_unit`. |
@@ -612,6 +616,14 @@ The decisions below record the reasons behind the format: those already taken, a
 | 27  | Unknown columns are reported (W02) and not read.                             | There is no list of derived quantities to ignore: users rebuild their tables with the GDP columns, and a derived quantity may be written `IP`, `I_p` or `ind_pl`, so such a list could never be complete (9).               |
 | 28  | A misplaced `manifest.toml` is a single fatal error.                         | When `manifest.toml` is not at the package root but exists elsewhere in the package, the only issue is E01 `manifest_elsewhere`, which says where it is, and no other check runs: the package cannot be interpreted, and the other errors would only be consequences. It stays an error in draft mode (2, 9). |
 | 29  | Identifiers have at most 64 characters.                                      | `types.id` in the schema. The former limit of 24 characters came from xlsx sheet names, which no longer apply because the format has no xlsx form (3).                                                                      |
+| 30  | Before 1.0, each minor version may contain incompatible changes.            | They are listed in the CHANGELOG. Version 0.2 is not compatible with 0.1, and the tools validate only their own version (9). |
+| 31  | Identifiers are unique without regard to letter case, and those that name files avoid names reserved by Windows. | E05 `duplicate_key_case` and `duplicate_file_case`, E04 `reserved_name` (3). A reference must still repeat the identifier exactly. |
+| 32  | An unknown profile in the manifest is a warning.                             | W02 `unknown_profile`: a package with a newer profile stays readable (2). |
+| 33  | Protocols are independent files, named by campaigns and by rows.            | Rejected: campaigns that extend other campaigns, `extends` between protocols, a method column for each quantity, and lists of methods without an attribution to each row (4.3, 4.4). |
+| 34  | A non-plastic soil is a result, not a missing value.                         | `non_plastic = true` with `wL` and `wP` empty (E10); it requires the `atterberg` standard (E11) (7). |
+| 35  | The fine fraction and cobbles have columns of their own.                     | `fines` when sedimentation was not done, never together with `clay`/`silt` (E12); `cobbles` up to the `cobbles` limit, 200 mm in SR EN ISO 14688-1 (7). |
+| 36  | Physical impossibilities have their own warning.                             | W08 for combinations of columns in one row; W03 stays for single values out of range (9). |
+| 37  | `vertical_datum` is required when a point has an elevation.                  | E01 `vertical_datum_missing` (4.1). |
 
 ### Open
 

@@ -11,7 +11,7 @@ Importing a package replaces all earlier data with the same project.uuid. If tha
 stored with a different project.id, the import is refused unless --replace is given.
 
 Normalisations on import:
-  - gamma, gamma_s -> rho, rho_s (g from the schema);
+  - gamma, gamma_s -> rho, rho_s per row (g from the schema);
   - the effective campaign of points is written explicitly (NOT NULL);
   - protocol lists (campaigns.protocols, samples.protocol, cpt_tests.protocol) become link tables;
   - fraction limits are resolved from the registry or from upper_mm (custom).
@@ -83,6 +83,7 @@ CREATE TABLE protocols (
   silt_upper_mm    REAL,
   sand_upper_mm    REAL,
   gravel_upper_mm  REAL,
+  cobbles_upper_mm REAL,
   PRIMARY KEY (project_key, protocol_id)
 );
 
@@ -177,12 +178,12 @@ WHERE priority = (SELECT min(d.priority) FROM c d
 CREATE VIEW v_sample_fractions AS
 WITH c AS (
   SELECT k.project_key, k.sample_id, k.priority, pt.protocol_id, pt.fractions_source,
-         pt.clay_upper_mm, pt.silt_upper_mm, pt.sand_upper_mm, pt.gravel_upper_mm
+         pt.clay_upper_mm, pt.silt_upper_mm, pt.sand_upper_mm, pt.gravel_upper_mm, pt.cobbles_upper_mm
   FROM v_sample_protocol_candidates k
   JOIN protocols pt ON pt.project_key = k.project_key AND pt.protocol_id = k.protocol_id
   WHERE pt.fractions_source IS NOT NULL)
 SELECT project_key, sample_id, protocol_id, fractions_source,
-       clay_upper_mm, silt_upper_mm, sand_upper_mm, gravel_upper_mm
+       clay_upper_mm, silt_upper_mm, sand_upper_mm, gravel_upper_mm, cobbles_upper_mm
 FROM c
 WHERE priority = (SELECT min(d.priority) FROM c d
                   WHERE d.project_key = c.project_key AND d.sample_id = c.sample_id);
@@ -211,8 +212,10 @@ WHERE priority = (SELECT min(d.priority) FROM c d
 -- Laboratory results with their full context: unit, campaign, grain-size limits, liquid limit method.
 CREATE VIEW v_lab AS
 SELECT c.project_id, c.sample_id, c.point_id, c.depth_ref, c.unit_id, c.campaign_id,
-       li.w, li.wL, li.wP, li.rho, li.rho_s, li.clay, li.silt, li.sand, li.gravel,
-       f.fractions_source, f.clay_upper_mm,
+       li.w, li.wL, li.wP, li.non_plastic, li.rho, li.rho_s,
+       li.clay, li.silt, li.fines, li.sand, li.gravel, li.cobbles,
+       f.fractions_source, f.clay_upper_mm, f.silt_upper_mm, f.sand_upper_mm, f.gravel_upper_mm,
+       f.cobbles_upper_mm,
        (SELECT q.method FROM v_sample_procedures q
          WHERE q.project_key = c.project_key AND q.sample_id = c.sample_id
            AND q.test = 'atterberg') AS wL_method
@@ -329,6 +332,8 @@ def read_table(pkg: Package, path: str, table: str) -> list[dict]:
                 row[name] = csvfile.parse_number(value, dialect["decimal"])
             elif f["type"] == "integer":
                 row[name] = int(value)
+            elif f["type"] == "bool":
+                row[name] = 1 if value == "true" else 0
             else:
                 row[name] = value
         rows.append(row)
@@ -381,9 +386,9 @@ def load(db: sqlite3.Connection, pkg_path: Path, accept_newer: bool = False, rep
             limits = fr["upper_mm"]
         else:                                  # a registry standard, possibly with its year
             limits = registry.get(src.split(":", 1)[0].strip(), {}) if src else {}
-        cur.execute("INSERT INTO protocols VALUES (?,?,?,?,?,?,?,?,?)",
-                    (pk, pid, doc.get("description"), doc.get("organisation"), src,
-                     limits.get("clay"), limits.get("silt"), limits.get("sand"), limits.get("gravel")))
+        cur.execute("INSERT INTO protocols VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (pk, pid, doc.get("description"), doc.get("organisation"), src, limits.get("clay"),
+                     limits.get("silt"), limits.get("sand"), limits.get("gravel"), limits.get("cobbles")))
         standards, methods = doc.get("standards", {}), doc.get("methods", {})
         for test in sorted(set(standards) | set(methods)):
             cur.execute("INSERT INTO protocol_procedures VALUES (?,?,?,?,?)",
@@ -428,11 +433,11 @@ def load(db: sqlite3.Connection, pkg_path: Path, accept_newer: bool = False, rep
     link_protocols("sample_protocols", samples, "sample_id")
 
     lab = read_table(pkg, "lab/index.csv", "lab_index")
-    for r in lab:
-        has_gamma = r.get("gamma") is not None or r.get("gamma_s") is not None
-        if has_gamma:
-            r["rho"] = r["gamma"] / G if r.get("gamma") is not None else None
-            r["rho_s"] = r["gamma_s"] / G if r.get("gamma_s") is not None else None
+    for r in lab:                      # per row: a file may hold both column groups (E12 is per row)
+        if r.get("gamma") is not None:
+            r["rho"] = r["gamma"] / G
+        if r.get("gamma_s") is not None:
+            r["rho_s"] = r["gamma_s"] / G
     insert("lab_index", lab)
 
     tests = read_table(pkg, "cpt/tests.csv", "cpt_tests")

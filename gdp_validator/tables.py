@@ -85,7 +85,20 @@ def read_table(ctx: Context, table: str, path: str) -> Table | None:
             if name in usable:
                 _cell(ctx, t, row, fields[name], row.cells.get(name, ""))
         _required_if(ctx, t, row, fields)
+        _exclusive_in_row(ctx, t, row)
     return t
+
+
+def _exclusive_in_row(ctx: Context, t: Table, row: Row) -> None:
+    """Column groups that must not both have a value in one row (exclusive_groups with scope "row")."""
+    for group in SCHEMA["tables"][t.name].get("exclusive_groups", []):
+        if group.get("scope") != "row":
+            continue
+        firsts = [next((c for c in option if c in row.values), None) for option in group["options"]]
+        firsts = [c for c in firsts if c]
+        if len(firsts) > 1:
+            ctx.out.add(group["rule"], "both_groups", t.path, row.line, t.col(firsts[1]),
+                        first=firsts[0], second=firsts[1])
 
 
 def _required_if(ctx: Context, t: Table, row: Row, fields: dict) -> None:
@@ -131,6 +144,8 @@ def _header(ctx, table, path, fields, cells):
             ctx.out.add("E03", "missing_column", path, 1, canonical_header(table, name),
                         column=canonical_header(table, name))
     for group in SCHEMA["tables"][table].get("exclusive_groups", []):
+        if group.get("scope") == "row":
+            continue                          # checked per row
         firsts = [next((c for c in option if c in header), None) for option in group["options"]]
         firsts = [c for c in firsts if c]
         if len(firsts) > 1:
