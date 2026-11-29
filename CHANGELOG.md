@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (draft)
 
 Format version 0.2. It is not compatible with 0.1: a 0.1 package must be updated (`version = "0.2"`) before the 0.2 tools accept it. Before 1.0, each minor version may contain incompatible changes.
 
