@@ -1,4 +1,4 @@
-"""Protocols against the data: E11 standard_missing, protocol_standard_missing, fractions_missing,
+"""Protocols against the data: E11 standard_missing, protocol_standard_missing, fractions_missing, cobbles_limit_missing,
 protocol_conflict (row lists); W02 unused_protocol."""
 from __future__ import annotations
 
@@ -58,7 +58,27 @@ def run(ctx: Context) -> None:
     for protocol, test in sorted(without_standard):
         ctx.out.add("E11", "protocol_standard_missing", f"protocols/{protocol}.toml", None, f"standards.{test}",
                     allowed=[TESTS[test]["reference_standard"], "unknown"], protocol=protocol, test=test)
+    for protocol in sorted(_without_cobbles_limit(ctx)):
+        ctx.out.add("E11", "cobbles_limit_missing", f"protocols/{protocol}.toml", None, "fractions.upper_mm.cobbles",
+                    protocol=protocol)
     _unused(ctx)
+
+
+def _without_cobbles_limit(ctx: Context) -> set[str]:
+    """Protocols that give the fraction limits of a row with cobbles: custom upper_mm without a cobbles limit."""
+    out: set[str] = set()
+    lab = ctx.tables.get("lab_index")
+    for row in (lab.rows if lab else []):
+        sample = ctx.row_by_key("samples", "sample_id", row.values.get("sample_id"))
+        if "cobbles" not in row.values or sample is None:
+            continue
+        protocol = ctx.resolve(ctx.sample_campaign(sample.values["sample_id"]), sample.values.get("protocol", []),
+                               "fractions")
+        fractions = ctx.protocols[protocol].get("fractions") if protocol else None
+        if isinstance(fractions, dict) and fractions.get("source") == "custom" \
+                and isinstance(fractions.get("upper_mm"), dict) and "cobbles" not in fractions["upper_mm"]:
+            out.add(protocol)
+    return out
 
 
 def _row_conflicts(ctx: Context) -> None:

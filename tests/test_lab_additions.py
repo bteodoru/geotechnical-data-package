@@ -127,6 +127,45 @@ def test_custom_limits_with_cobbles(pkg_b):
         found(validate(pkg_b))
 
 
+LAB_B_COBBLES = ("sample_id,w[%],gamma[kN/m3],clay[%],silt[%],sand[%],gravel[%],cobbles[%]\n"
+                 "F1-P1,18.5,18.4,22,63,15,0,{f1}\n"
+                 "F2-P1,19.1,18.6,25,61,14,0,{f2}\n"
+                 "F2-P2,26.4,19.2,46,46,8,0,\n")
+LABX = "protocols/LABX-2016.toml"
+
+
+def test_cobbles_limit_missing(pkg_b):
+    """A row with cobbles whose custom fraction limits have no cobbles limit: reported once, at the protocol."""
+    # two rows of campaign C2016 (protocol LABX-2016) with cobbles
+    sub(pkg_b, "samples.csv", "F2-P1,", "F1-P2,F1,,3.00,3.30,undisturbed\nF2-P1,")
+    write(pkg_b, LAB, LAB_B_COBBLES.format(f1="0", f2="") + "F1-P2,20.0,18.5,20,60,15,0,5\n")
+    report = validate(pkg_b)
+    assert found(report) == {("error", "E11", "cobbles_limit_missing", LABX, None, "fractions.upper_mm.cobbles")}
+    [issue] = [i for i in report.issues if i.check == "cobbles_limit_missing"]
+    assert issue.message == ("protocol LABX-2016 gives custom fraction limits without cobbles, "
+                             "and rows with cobbles take their limits from it")
+    assert validate(pkg_b, draft=True).ok
+    sub(pkg_b, LABX, "gravel = 70.0 }", "gravel = 70.0, cobbles = 200.0 }")
+    assert not any(i.check == "cobbles_limit_missing" for i in validate(pkg_b).issues)
+
+
+def test_cobbles_with_registry_limits(pkg_b):
+    """Limits from the registry always have cobbles."""
+    write(pkg_b, LAB, LAB_B_COBBLES.format(f1="", f2="0"))
+    assert validate(pkg_b).issues == []
+
+
+def test_cobbles_limit_missing_in_row_protocol(pkg_b):
+    """The protocol reported is the one that gives the row its fractions, here a delta protocol on the row."""
+    write(pkg_b, "protocols/FR.toml", '[fractions]\nsource = "custom"\n'
+                                      'upper_mm = { clay = 0.002, silt = 0.06, sand = 2.0, gravel = 60.0 }\n')
+    sub(pkg_b, "samples.csv", "F2-P2,F2,LABY-PIP,", "F2-P2,F2,LABY-PIP+FR,")
+    write(pkg_b, LAB, LAB_B_COBBLES.format(f1="", f2="").replace("F2-P2,26.4,19.2,46,46,8,0,",
+                                                                  "F2-P2,26.4,19.2,46,46,8,0,0"))
+    assert found(validate(pkg_b)) == {("error", "E11", "cobbles_limit_missing", "protocols/FR.toml", None,
+                                       "fractions.upper_mm.cobbles")}
+
+
 # ---------------------------------------------------------------- W08
 
 def test_density_not_below_particle_density(pkg_a):

@@ -25,7 +25,7 @@ EXPECTED = {
     "E10": {"unknown_code", "wL_below_wP", "unknown_test", "unknown_method", "non_plastic_with_limits"},
     "E11": {"standard_missing", "protocol_standard_missing", "protocol_conflict", "fractions_missing",
             "fractions_source_unknown", "custom_without_upper_mm", "upper_mm_not_custom",
-            "upper_mm_not_increasing"},
+            "upper_mm_not_increasing", "cobbles_limit_missing"},
     "E12": {"both_groups"},
     "W01": {"gap", "not_from_surface", "not_to_final_depth"},
     "W02": {"unknown_column", "unknown_file", "unknown_profile", "unused_protocol"},
@@ -42,7 +42,7 @@ MISSING = {
     ("E02", "no_points"), ("E02", "no_campaigns"),
     ("E03", "missing_column"), ("E04", "required_empty"), ("E06", "campaign_required"),
     ("E11", "standard_missing"), ("E11", "protocol_standard_missing"), ("E11", "fractions_missing"),
-    ("E11", "custom_without_upper_mm"),
+    ("E11", "custom_without_upper_mm"), ("E11", "cobbles_limit_missing"),
 }
 
 

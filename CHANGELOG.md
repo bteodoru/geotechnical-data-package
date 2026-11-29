@@ -21,7 +21,7 @@ Laboratory data and plausibility:
 - `lab_index.non_plastic` (bool): `true` means a non-plastic soil; `wL` and `wP` must then be empty (E10 `non_plastic_with_limits`). A `true` value is an `atterberg` result, so its standard is required (E11).
 - E12 applies per row: a row has values either in `rho`/`rho_s` or in `gamma`/`gamma_s`, never in both; a file may hold both column groups. The importer converts `gamma`/`gamma_s` per row.
 - `lab_index.fines[%]`: the fraction finer than the `silt` limit, when sedimentation was not done; a row has either `fines` or `clay`/`silt` (E12).
-- `lab_index.cobbles[%]`: between the `gravel` and `cobbles` limits. `cobbles` added to the fractions registry (SR EN ISO 14688-1: 200 mm) and as an optional key of `upper_mm`. Custom limits must increase from `clay` to `cobbles` (E11 `upper_mm_not_increasing`). W04 sums clay + silt (or fines) + sand + gravel + cobbles.
+- `lab_index.cobbles[%]`: between the `gravel` and `cobbles` limits. `cobbles` added to the fractions registry (SR EN ISO 14688-1: 200 mm) and as an optional key of `upper_mm`. Custom limits must increase from `clay` to `cobbles` (E11 `upper_mm_not_increasing`), and give `cobbles` when a row with `cobbles` uses them (E11 `cobbles_limit_missing`). W04 sums clay + silt (or fines) + sand + gravel + cobbles.
 - New warning W08 (physical impossibilities from several columns of one row): `density_not_below_particle_density` (ρ ≥ ρs) and `saturation_above_limit` (Sr > 105 %, from w, ρ or γ/g, ρs or γs/g). Validation now has 20 rules.
 - W03 `coordinates_look_like_degrees`: every point has |easting| ≤ 180 and |northing| ≤ 90.
 - W06 `sample_crosses_boundary`: a sample interval crosses a layer boundary of its point; the unit is still derived from the reference depth.

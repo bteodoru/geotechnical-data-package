@@ -195,6 +195,7 @@
     "rules.E11.checks.custom_without_upper_mm": { "message": "fractions.source = custom cere upper_mm" },
     "rules.E11.checks.upper_mm_not_custom": { "message": "upper_mm e permis doar cu source = custom" },
     "rules.E11.checks.upper_mm_not_increasing": { "message": "upper_mm.{upper} ({upper_value}) nu e mai mare decât upper_mm.{lower} ({lower_value}): limitele cresc de la clay la cobbles" },
+    "rules.E11.checks.cobbles_limit_missing": { "message": "protocolul {protocol} dă limite granulometrice custom fără cobbles, iar rânduri cu cobbles își iau limitele din el" },
     "rules.E12": { "message": "Un rând din lab_index are valori atât pentru rho/rho_s, cât și pentru gamma/gamma_s, sau atât pentru fines, cât și pentru clay/silt." },
     "rules.E12.checks.both_groups": { "message": "{first} și {second} au amândouă valori în acest rând" },
     "rules.W01": { "message": "Goluri în stratificație sau acoperire incompletă a adâncimii." },
