@@ -15,7 +15,7 @@ Compared with AGS 4 and DIGGS:
 | Context | standards in `STND`, methods in test fields (`*_METH`) | a `procedure` with each test | per protocol: standards, methods and grain-size limits declared once per laboratory or contractor, reused across projects |
 | Manual authoring | possible, with the data dictionary at hand | possible, but verbose | designed for a text editor or a spreadsheet |
 
-**Status: v0.2, draft.** Soils only; rock mechanics is out of scope for now. The [specification](spec/gdp-0.2-spec.md) is in English, with a [Romanian translation](spec/gdp-0.2-spec.ro.md); the [schema](gdp-0.2.schema.json) is normative over both. Before 1.0, each minor version (0.2, 0.3, …) may contain incompatible changes; they are listed in [CHANGELOG](CHANGELOG.md).
+**Status: v0.2.** Soils only; rock mechanics is out of scope for now. The [specification](spec/gdp-0.2-spec.md) is in English, with a [Romanian translation](spec/gdp-0.2-spec.ro.md); the [schema](gdp-0.2.schema.json) is normative over both. Before 1.0, each minor version (0.2, 0.3, …) may contain incompatible changes; they are listed in [CHANGELOG](CHANGELOG.md).
 
 ## Package structure
 
@@ -126,7 +126,7 @@ python3 -m venv .venv && .venv/bin/pip install "jsonschema>=4.18"
 
 ## Feedback wanted
 
-GDP is a draft, published to find out whether it is useful outside the place where it started. Answers to any of these questions help:
+GDP is at an early stage, published to find out whether it is useful outside the place where it started. Answers to any of these questions help:
 
 - Could you prepare a package from your own data with only a spreadsheet and a text editor? Where did you get stuck?
 - Which kind of data or test is missing for your work?

@@ -1,8 +1,8 @@
 > Aceasta e traducerea în română a specificației [`gdp-0.2-spec.md`](gdp-0.2-spec.md) și poate rămâne în urma ei. Textul englez prevalează; schema [`gdp-0.2.schema.json`](../gdp-0.2.schema.json) e normativă pentru amândouă.
 
-# Format de date geotehnice — nucleu v0.2 (draft)
+# Format de date geotehnice — nucleu v0.2
 
-Versiunea 0.2 (draft), 2026-11-29 · Bogdan Teodoru
+Versiunea 0.2, 2026-11-30 · Bogdan Teodoru
 
 ## 1. Scop și principii
 

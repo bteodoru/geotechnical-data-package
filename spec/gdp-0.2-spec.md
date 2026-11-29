@@ -1,6 +1,6 @@
-# GDP (Geotechnical Data Package) — core v0.2 (draft)
+# GDP (Geotechnical Data Package) — core v0.2
 
-Version 0.2 (draft), 2026-11-29 · Bogdan Teodoru
+Version 0.2, 2026-11-30 · Bogdan Teodoru
 
 The machine-readable schema [`gdp-0.2.schema.json`](../gdp-0.2.schema.json) is normative: where this text and the schema disagree, the schema prevails. A Romanian translation of this text is in [`gdp-0.2-spec.ro.md`](gdp-0.2-spec.ro.md).
 
