@@ -110,3 +110,36 @@ def test_unknown_profile_is_w02(pkg_a):
     report = validate(pkg_a)
     assert found(report) == {("warning", "W02", "unknown_profile", M, None, "profiles.oedometer")}
     assert report.issues[0].message == "unknown profile oedometer: not checked"
+
+
+LABX = "protocols/LABX-2016.toml"
+LABX_LIMITS = "upper_mm = { clay = 0.005, silt = 0.05, sand = 2.0, gravel = 70.0 }"
+
+
+@pytest.mark.parametrize("limits,pairs", [
+    ("{ clay = 0.5, silt = 0.05, sand = 2.0, gravel = 70.0 }", [("clay", "0.5", "silt", "0.05")]),
+    ("{ clay = 0.005, silt = 0.05, sand = 2.0, gravel = 2.0 }", [("sand", "2", "gravel", "2")]),
+    ("{ clay = 0.005, silt = 0.05, sand = 2.0, gravel = 70.0, cobbles = 20.0 }",
+     [("gravel", "70", "cobbles", "20")]),
+    ("{ clay = 0.005, silt = 0.05, sand = 0.01, gravel = 70.0 }",
+     [("silt", "0.05", "sand", "0.01")]),
+])
+def test_upper_mm_not_increasing(pkg_b, limits, pairs):
+    sub(pkg_b, LABX, LABX_LIMITS, "upper_mm = " + limits)
+    report = validate(pkg_b)
+    issues = [i for i in report.issues if i.check == "upper_mm_not_increasing"]
+    assert {(i.code, i.path, i.row, i.column) for i in issues} == {("E11", LABX, None, "fractions.upper_mm")}
+    assert [(i.params["lower"], i.params["lower_value"], i.params["upper"], i.params["upper_value"])
+            for i in issues] == pairs
+
+
+def test_upper_mm_not_increasing_message(pkg_b):
+    sub(pkg_b, LABX, LABX_LIMITS, "upper_mm = { clay = 0.005, silt = 0.05, sand = 2.0, gravel = 70.0, cobbles = 20 }")
+    [issue] = [i for i in validate(pkg_b).issues if i.check == "upper_mm_not_increasing"]
+    assert issue.message == ("upper_mm.cobbles (20) is not greater than upper_mm.gravel (70): "
+                             "the limits increase from clay to cobbles")
+
+
+def test_upper_mm_increasing_with_cobbles(pkg_b):
+    sub(pkg_b, LABX, LABX_LIMITS, "upper_mm = { clay = 0.005, silt = 0.05, sand = 2.0, gravel = 70.0, cobbles = 200 }")
+    assert validate(pkg_b).issues == []

@@ -1095,7 +1095,8 @@
         {
           "name": "predrill_depth",
           "type": "number",
-          "unit": "m"
+          "unit": "m",
+          "minimum": 0
         },
         {
           "name": "equipment",
@@ -1391,7 +1392,7 @@
     {
       "code": "E11",
       "level": "error",
-      "text": "For every test with data, a protocol declares it (the row's protocols first, then the campaign's) and gives its standard. Two protocols of one list do not declare the same test. Grain-size data have [fractions], resolved the same way; fractions.source is known, or custom with upper_mm.",
+      "text": "For every test with data, a protocol declares it (the row's protocols first, then the campaign's) and gives its standard. Two protocols of one list do not declare the same test. Grain-size data have [fractions], resolved the same way; fractions.source is known, or custom with upper_mm, whose limits increase from clay to cobbles.",
       "checks": {
         "standard_missing": {
           "message": "{test} has data in campaign {campaign}, but neither the campaign's protocols nor the row's declare it",
@@ -1417,6 +1418,9 @@
         },
         "upper_mm_not_custom": {
           "message": "upper_mm is allowed only with source = custom"
+        },
+        "upper_mm_not_increasing": {
+          "message": "upper_mm.{upper} ({upper_value}) is not greater than upper_mm.{lower} ({lower_value}): the limits increase from clay to cobbles"
         }
       }
     },

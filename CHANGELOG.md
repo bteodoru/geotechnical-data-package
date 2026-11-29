@@ -21,7 +21,7 @@ Laboratory data and plausibility:
 - `lab_index.non_plastic` (bool): `true` means a non-plastic soil; `wL` and `wP` must then be empty (E10 `non_plastic_with_limits`). A `true` value is an `atterberg` result, so its standard is required (E11).
 - E12 applies per row: a row has values either in `rho`/`rho_s` or in `gamma`/`gamma_s`, never in both; a file may hold both column groups. The importer converts `gamma`/`gamma_s` per row.
 - `lab_index.fines[%]`: the fraction finer than the `silt` limit, when sedimentation was not done; a row has either `fines` or `clay`/`silt` (E12).
-- `lab_index.cobbles[%]`: between the `gravel` and `cobbles` limits. `cobbles` added to the fractions registry (SR EN ISO 14688-1: 200 mm) and as an optional key of `upper_mm`. W04 sums clay + silt (or fines) + sand + gravel + cobbles.
+- `lab_index.cobbles[%]`: between the `gravel` and `cobbles` limits. `cobbles` added to the fractions registry (SR EN ISO 14688-1: 200 mm) and as an optional key of `upper_mm`. Custom limits must increase from `clay` to `cobbles` (E11 `upper_mm_not_increasing`). W04 sums clay + silt (or fines) + sand + gravel + cobbles.
 - New warning W08 (physical impossibilities from several columns of one row): `density_not_below_particle_density` (ρ ≥ ρs) and `saturation_above_limit` (Sr > 105 %, from w, ρ or γ/g, ρs or γs/g). Validation now has 20 rules.
 - W03 `coordinates_look_like_degrees`: every point has |easting| ≤ 180 and |northing| ≤ 90.
 - W06 `sample_crosses_boundary`: a sample interval crosses a layer boundary of its point; the unit is still derived from the reference depth.
@@ -34,7 +34,7 @@ Validation and tools:
 - Unknown profiles: an unknown key in `[profiles]` is a warning (W02 `unknown_profile`), no longer a manifest schema error, so a package with a newer profile stays readable (spec §2).
 - Identifiers: unique without regard to letter case (`F1` and `f1` cannot coexist in one table; E05 `duplicate_key_case`); no `.` at the start or the end (E04 `bad_id`). Identifiers that name files (`test_id`, campaign identifiers) cannot be Windows reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`; E04 `reserved_name`); campaign files must not differ only in letter case (E05 `duplicate_file_case`); campaign file names must be valid identifiers.
 - `source_file` (`file_ref`): relative path, `/` as the only separator, no `..` segment, no absolute path (E04 `bad_file_ref`); a relative path written with `\` gets its own message (E06 `source_backslash`).
-- Depths in CPT data files must be ≥ 0 (E04 `out_of_bounds`). A negative water depth is accepted: a level above ground level (artesian). E07 text updated.
+- Depths in CPT data files and `cpt_tests.predrill_depth` must be ≥ 0 (E04 `out_of_bounds`). A negative water depth is accepted: a level above ground level (artesian). E07 text updated.
 - Importer: a package whose `project.uuid` is already stored with a different `project.id` is refused unless `--replace` is given. Comments and printed output of `gdp_db.py` are in English.
 
 Specification clarifications (English and Romanian):
@@ -44,6 +44,7 @@ Specification clarifications (English and Romanian):
 - Tables are prepared in a spreadsheet and exported; existing CSV files are corrected in a text editor (§1).
 - `producer.date` is informative; it does not identify the version of a package (§4.1).
 - §5.2: the soil symbol examples use SR EN ISO 14688-2 symbols only.
+- §12: the procedure views list every test of the protocols that apply, tests of the other kind included; queries select the test. §13 open item 9: an attribute for the kind of each test, with the next field-test profile.
 
 Specification text aligned with the schema (English and Romanian):
 

@@ -93,6 +93,7 @@ def test_negative_water_depth_accepted(pkg_a):
     ("layers.csv", "F1,0.00,0.60", "F1,-0.10,0.60", "depth_top[m]"),
     ("samples.csv", "F1-P1,F1,1.50", "F1-P1,F1,-1.50", "depth_top[m]"),
     ("cpt/data/CPT1.csv", "\n0.42,", "\n-0.42,", "depth[m]"),
+    ("cpt/tests.csv", ",u2,0.40,", ",u2,-0.40,", "predrill_depth[m]"),
 ])
 def test_other_depths_stay_non_negative(pkg_a, file, old, new, column):
     sub(pkg_a, file, old, new)

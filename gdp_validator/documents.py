@@ -23,6 +23,9 @@ RESERVED = set(VOCAB["reserved_tests"])
 FRACTIONS_REGISTRY = {k: v for k, v in VOCAB["fractions_registry"].items() if not k.startswith("$")}
 STANDARDS_REGISTRY = set(VOCAB["standards_registry"])
 PROFILES = {t["profile"] for t in SCHEMA["tables"].values() if "profile" in t}
+# fractions from fine to coarse, in the order of the upper_mm properties of the protocol schema
+UPPER_MM_ORDER = list(SCHEMA["documents"]["protocol"]["schema"]["properties"]["fractions"]["properties"]
+                      ["upper_mm"]["properties"])
 
 _VALIDATORS = {
     name: Draft202012Validator(doc["schema"], format_checker=Draft202012Validator.FORMAT_CHECKER)
@@ -226,11 +229,25 @@ def _check_fractions(ctx: Context, path: str, fractions) -> None:
     if source == "custom":
         if "upper_mm" not in fractions:
             ctx.out.add("E11", "custom_without_upper_mm", path, None, "fractions.upper_mm")
+        else:
+            _check_increasing(ctx, path, fractions["upper_mm"])
         return
     if strip_year(source) not in FRACTIONS_REGISTRY:
         ctx.out.add("E11", "fractions_source_unknown", path, None, "fractions.source", source=source)
     if "upper_mm" in fractions:
         ctx.out.add("E11", "upper_mm_not_custom", path, None, "fractions.upper_mm")
+
+
+def _check_increasing(ctx: Context, path: str, upper_mm) -> None:
+    """E11 upper_mm_not_increasing: each limit given is greater than the previous one given (clay ... cobbles)."""
+    if not isinstance(upper_mm, dict):
+        return                                # E01 schema_violation
+    given = [(k, upper_mm[k]) for k in UPPER_MM_ORDER
+             if isinstance(upper_mm.get(k), (int, float)) and not isinstance(upper_mm[k], bool)]
+    for (lower, lower_value), (upper, upper_value) in zip(given, given[1:]):
+        if upper_value <= lower_value:
+            ctx.out.add("E11", "upper_mm_not_increasing", path, None, "fractions.upper_mm", lower=lower,
+                        lower_value=format(lower_value, "g"), upper=upper, upper_value=format(upper_value, "g"))
 
 
 def run_manifest_points(ctx: Context) -> None:
