@@ -69,11 +69,17 @@ def _row_conflicts(ctx: Context) -> None:
                 check_conflicts(ctx, row.values["protocol"], t.path, row.line, t.col("protocol"))
 
 
+def _named(row) -> set[str]:
+    """Protocols a row names, read from the cell: a list with an E04 (empty or repeated item) still names them."""
+    return {item.strip() for item in row.cells.get("protocol", "").split(SCHEMA["types"]["id_list"]["separator"])
+            if item.strip()}
+
+
 def _unused(ctx: Context) -> None:
     used = {p for cid in ctx.campaigns for p in ctx.campaign_protocols(cid)}
     for name in ("samples", "cpt_tests"):
         t = ctx.tables.get(name)
-        used |= {p for row in (t.rows if t else []) for p in row.values.get("protocol", [])}
+        used |= {p for row in (t.rows if t else []) for p in _named(row)}
     for pid in ctx.protocols:
         if pid not in used:
             ctx.out.add("W02", "unused_protocol", f"protocols/{pid}.toml", protocol=pid)

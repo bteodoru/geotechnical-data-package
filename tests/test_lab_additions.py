@@ -184,6 +184,28 @@ def test_sample_crosses_boundary(pkg_a):
                                         "its unit is taken at the reference depth 3.8")
 
 
+def test_sample_crosses_boundary_decimal_comma(pkg_a):
+    """Regression: boundaries were sorted with float() on the cell text, which failed on '3,80'."""
+    write(pkg_a, "layers.csv", "point_id;depth_top[m];depth_base[m];description;unit\n"
+                               "F1;0,00;0,60;a;U0\nF1;0,60;3,80;b;U1\nF1;3,80;8,00;c;U2\nCPT1;0,00;10,20;d;U2\n")
+    write(pkg_a, "samples.csv", "sample_id;point_id;depth_top[m];depth_base[m];kind\n"
+                                "F1-P1;F1;1,50;1,80;undisturbed\nF1-P2;F1;0,50;4,10;undisturbed\n"
+                                "F1-P3;F1;6,00;6,30;undisturbed\n")
+    report = validate(pkg_a)
+    assert found(report) == {("warning", "W06", "sample_crosses_boundary", "samples.csv", 3, "depth_base[m]")}
+    assert report.issues[0].message == ("sample F1-P2 [0,50, 4,10] crosses a layer boundary of point F1 "
+                                        "(0,60, 3,80); its unit is taken at the reference depth 2.3")
+
+
+def test_sample_crosses_boundary_listed_once(pkg_a):
+    """A boundary written differently as base and as next top (3.8 / 3.80) is listed once, in depth order."""
+    sub(pkg_a, "layers.csv", "F1,0.60,3.80,", "F1,0.60,3.8,")
+    sub(pkg_a, "samples.csv", "F1-P2,F1,3.00,3.30", "F1-P2,F1,0.50,4.00")
+    report = validate(pkg_a)
+    assert found(report) == {("warning", "W06", "sample_crosses_boundary", "samples.csv", 3, "depth_base[m]")}
+    assert "(0.60, 3.8)" in report.issues[0].message
+
+
 def test_sample_touching_boundary(pkg_a):
     sub(pkg_a, "samples.csv", "F1-P2,F1,3.00,3.30", "F1-P2,F1,3.50,3.80")
     sub(pkg_a, "samples.csv", "F1-P3,F1,6.00,6.30", "F1-P3,F1,3.80,")

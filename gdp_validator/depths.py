@@ -151,8 +151,12 @@ def _samples_in_layers(ctx: Context, layers_by_point: dict[str, list[Row]]) -> N
                         depth=format(ref, "g"), sample_id=row.cells.get("sample_id", ""), point_id=v["point_id"])
         if v.get("depth_base") is None or v["depth_base"] <= v["depth_top"]:
             continue
-        inside = sorted({lr.cells[f] for lr in layers for f in ("depth_top", "depth_base")
-                         if v["depth_top"] < lr.values[f] < v["depth_base"]}, key=float)
+        boundaries: dict[float, str] = {}         # value -> cell as first written (decimal mark of the file)
+        for lr in sorted(layers, key=lambda r: r.line):
+            for f in ("depth_top", "depth_base"):
+                if v["depth_top"] < lr.values[f] < v["depth_base"]:
+                    boundaries.setdefault(lr.values[f], lr.cells[f])
+        inside = [boundaries[d] for d in sorted(boundaries)]
         if inside:
             ctx.out.add("W06", "sample_crosses_boundary", t.path, row.line, t.col("depth_base"),
                         sample_id=row.cells.get("sample_id", ""), top=row.cells["depth_top"],

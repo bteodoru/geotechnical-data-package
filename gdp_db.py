@@ -28,7 +28,7 @@ from pathlib import Path
 
 from gdp_validator import csvfile
 from gdp_validator import validate
-from gdp_validator.package import Package
+from gdp_validator.package import Package, ignored
 
 SCHEMA_PATH = Path(__file__).with_name("gdp-0.2.schema.json")
 SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -347,6 +347,11 @@ def split_list(value: str | None) -> list[str]:
     return [item.strip() for item in value.split(SCHEMA["types"]["id_list"]["separator"])]
 
 
+def _documents(pkg: Package, folder: str) -> list[str]:
+    """<folder>/<id>.toml files, skipping those the validator ignores (dotfiles, AppleDouble ._*, __MACOSX/)."""
+    return sorted(n for n in pkg.names() if re.fullmatch(rf"{folder}/[^/]+\.toml", n) and not ignored(n))
+
+
 class ImportRefused(ValueError):
     """The package is valid but would replace another project's data."""
 
@@ -377,7 +382,7 @@ def load(db: sqlite3.Connection, pkg_path: Path, accept_newer: bool = False, rep
 
     # protocols and campaigns
     registry = SCHEMA["vocabularies"]["fractions_registry"]
-    for name in sorted(n for n in pkg.names() if re.fullmatch(r"protocols/[^/]+\.toml", n)):
+    for name in _documents(pkg, "protocols"):
         pid = Path(name).stem
         doc = tomllib.loads(pkg.read_text(name))
         fr = doc.get("fractions", {})
@@ -394,7 +399,7 @@ def load(db: sqlite3.Connection, pkg_path: Path, accept_newer: bool = False, rep
             cur.execute("INSERT INTO protocol_procedures VALUES (?,?,?,?,?)",
                         (pk, pid, test, standards.get(test), methods.get(test)))
     campaign_ids = []
-    for name in sorted(n for n in pkg.names() if re.fullmatch(r"campaigns/[^/]+\.toml", n)):
+    for name in _documents(pkg, "campaigns"):
         cid = Path(name).stem
         campaign_ids.append(cid)
         doc = tomllib.loads(pkg.read_text(name))

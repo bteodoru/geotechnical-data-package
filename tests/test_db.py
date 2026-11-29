@@ -73,3 +73,24 @@ def test_cli_replace(pkg_a, tmp_path, capsys):
         gdp_db.main(["load", db, str(pkg_a)])
     gdp_db.main(["load", "--replace", db, str(pkg_a)])
     assert "loaded: IS-2026-099" in capsys.readouterr().out
+
+
+def test_ignored_documents_not_imported(pkg_b):
+    """Regression: files the validator ignores (AppleDouble ._*, dotfiles) were imported, or crashed the import."""
+    write(pkg_b, "protocols/._LABY.toml", b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        \xff\xfe")
+    write(pkg_b, "protocols/.old.toml", '[standards]\ncpt = "unknown"\n')
+    write(pkg_b, "campaigns/._C2026.toml", b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        \xff\xfe")
+    write(pkg_b, "campaigns/.C2025-old.toml", "year = 2025\n")
+    db = _db()
+    gdp_db.load(db, pkg_b)
+    assert db.execute("SELECT protocol_id FROM protocols ORDER BY 1").fetchall() == \
+        [("LABX-2016",), ("LABY",), ("LABY-PIP",)]
+    assert db.execute("SELECT campaign_id FROM campaigns ORDER BY 1").fetchall() == [("C2016",), ("C2026",)]
+
+
+def test_ignored_campaign_keeps_single_campaign(pkg_a):
+    """With one real campaign, a leftover dotfile campaign must not make points.campaign ambiguous."""
+    write(pkg_a, "campaigns/.C2025-old.toml", "year = 2025\n")
+    db = _db()
+    gdp_db.load(db, pkg_a)
+    assert db.execute("SELECT DISTINCT campaign_id FROM points").fetchall() == [("C2026",)]

@@ -156,6 +156,13 @@ def test_list_errors(pkg_b, cell, check, value):
     assert issue.params["value"] == value
 
 
+@pytest.mark.parametrize("cell", ["LABY-PIP+", "LABY-PIP + LABY-PIP", "LABY-PIP+LAB Y"])
+def test_list_error_still_names_its_protocols(pkg_b, cell):
+    """Regression: a list with an E04 left LABY-PIP out of the used protocols, so W02 unused_protocol followed."""
+    _samples_b(pkg_b, cell)
+    assert not any(i.check == "unused_protocol" for i in validate(pkg_b).issues)
+
+
 def test_duplicate_item_message(pkg_b):
     _samples_b(pkg_b, "LABY-PIP+LABY-PIP")
     [issue] = [i for i in validate(pkg_b).issues if i.check == "duplicate_list_item"]
