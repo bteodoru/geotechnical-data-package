@@ -1,4 +1,5 @@
-"""manifest.toml and campaigns/<id>.toml: E01, E02 no_campaigns, E10 keys/methods, E11 fractions, W05."""
+"""manifest.toml, campaigns/<id>.toml and protocols/<id>.toml: E01, E02 no_campaigns, E06 protocol_unresolved,
+E10 keys/methods, E11 fractions and protocol_conflict, W05."""
 from __future__ import annotations
 
 import datetime as dt
@@ -7,18 +8,21 @@ import tomllib
 
 from jsonschema import Draft202012Validator
 
+from . import ids
 from .context import Context
 from .package import ignored
 from .schema import SCHEMA, VERSION
 
 MANIFEST = "manifest.toml"
 CAMPAIGN_RE = re.compile(r"campaigns/([^/]+)\.toml")
+PROTOCOL_RE = re.compile(r"protocols/([^/]+)\.toml")
 
 VOCAB = SCHEMA["vocabularies"]
 TESTS = VOCAB["tests"]
 RESERVED = set(VOCAB["reserved_tests"])
 FRACTIONS_REGISTRY = {k: v for k, v in VOCAB["fractions_registry"].items() if not k.startswith("$")}
 STANDARDS_REGISTRY = set(VOCAB["standards_registry"])
+PROFILES = {t["profile"] for t in SCHEMA["tables"].values() if "profile" in t}
 
 _VALIDATORS = {
     name: Draft202012Validator(doc["schema"], format_checker=Draft202012Validator.FORMAT_CHECKER)
@@ -52,7 +56,7 @@ def _parse(ctx: Context, path: str) -> dict | None:
 
 
 def _dropped(error) -> bool:
-    """JSON Schema errors that dedicated campaign checks report with their own codes."""
+    """JSON Schema errors that dedicated protocol checks report with their own codes."""
     path = list(error.absolute_path)
     head = path[0] if path else None
     schema_path = list(error.schema_path)
@@ -66,7 +70,7 @@ def _dropped(error) -> bool:
 def _schema_errors(ctx: Context, path: str, doc: dict, kind: str) -> None:
     seen: set[str] = set()
     for error in sorted(_VALIDATORS[kind].iter_errors(doc), key=lambda e: list(e.absolute_path)):
-        if kind == "campaign" and _dropped(error):
+        if kind == "protocol" and _dropped(error):
             continue
         parent = [str(p) for p in error.absolute_path]
         if error.validator == "required":
@@ -107,32 +111,83 @@ def run_manifest(ctx: Context) -> bool:
         ctx.out.add("E01", "version_unsupported", MANIFEST, None, "version", version=version, expected=VERSION)
         return False
     _schema_errors(ctx, MANIFEST, doc, "manifest")
+    profiles = doc.get("profiles")
+    for name in (profiles if isinstance(profiles, dict) else {}):
+        if name not in PROFILES:               # a newer profile: readable, not checked
+            ctx.out.add("W02", "unknown_profile", MANIFEST, None, f"profiles.{name}", profile=name)
     return True
 
 
-def campaign_files(ctx: Context) -> dict[str, str]:
-    """campaign id -> path, for campaigns/<id>.toml one level deep."""
+def document_files(ctx: Context, pattern: re.Pattern) -> dict[str, str]:
+    """id -> path, for <folder>/<id>.toml one level deep."""
     out = {}
     for name in ctx.pkg.names():
-        m = CAMPAIGN_RE.fullmatch(name)
+        m = pattern.fullmatch(name)
         if m and not ignored(name):
             out[m[1]] = name
     return dict(sorted(out.items()))
 
 
+def campaign_files(ctx: Context) -> dict[str, str]:
+    return document_files(ctx, CAMPAIGN_RE)
+
+
+def protocol_files(ctx: Context) -> dict[str, str]:
+    return document_files(ctx, PROTOCOL_RE)
+
+
+def check_file_ids(ctx: Context, files: dict[str, str]) -> None:
+    """Identifiers taken from file names: E04 bad_id / reserved_name, E05 duplicate_file_case."""
+    seen: dict[str, str] = {}
+    for key, path in files.items():
+        check = ids.id_check(key, names_file=True)
+        if check:
+            ctx.out.add("E04", check, path, value=key)
+        other = seen.setdefault(ids.fold(key), path)
+        if other != path:
+            ctx.out.add("E05", "duplicate_file_case", path, file=path, other=other)
+
+
 def run_campaigns(ctx: Context) -> None:
+    """Protocol files first, then the campaign files that list them."""
+    files = protocol_files(ctx)
+    check_file_ids(ctx, files)
+    for pid, path in files.items():
+        doc = _parse(ctx, path)
+        ctx.protocols[pid] = doc
+        if doc is None:
+            continue
+        _schema_errors(ctx, path, doc, "protocol")
+        _check_standards(ctx, path, doc.get("standards"))
+        _check_methods(ctx, path, doc.get("methods"))
+        _check_fractions(ctx, path, doc.get("fractions"))
+
     files = campaign_files(ctx)
     if not files:
         ctx.out.add("E02", "no_campaigns", "campaigns/")
+    check_file_ids(ctx, files)
     for cid, path in files.items():
         doc = _parse(ctx, path)
         ctx.campaigns[cid] = doc
         if doc is None:
             continue
         _schema_errors(ctx, path, doc, "campaign")
-        _check_standards(ctx, path, doc.get("standards"))
-        _check_methods(ctx, path, doc.get("methods"))
-        _check_fractions(ctx, path, doc.get("fractions"))
+        listed = ctx.campaign_protocols(cid)
+        for pid in listed:
+            if pid not in ctx.protocols:
+                ctx.out.add("E06", "protocol_unresolved", path, None, "protocols", value=pid)
+        check_conflicts(ctx, listed, path, None, "protocols")
+
+
+def check_conflicts(ctx: Context, protocols: list[str], path: str, line: int | None, column: str) -> None:
+    """E11 protocol_conflict: two protocols of one list declare the same test (or both have [fractions])."""
+    first: dict[str, str] = {}
+    for pid in dict.fromkeys(protocols):
+        for test in sorted(ctx.declared(pid)):
+            if test in first:
+                ctx.out.add("E11", "protocol_conflict", path, line, column, test=test, first=first[test], second=pid)
+            else:
+                first[test] = pid
 
 
 def _check_standards(ctx: Context, path: str, standards) -> None:

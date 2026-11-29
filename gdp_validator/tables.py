@@ -5,9 +5,9 @@ import csv
 import datetime as dt
 import re
 
-from . import csvfile
+from . import csvfile, ids
 from .context import Context, Row, Table, canonical_header
-from .documents import CAMPAIGN_RE, MANIFEST
+from .documents import CAMPAIGN_RE, MANIFEST, PROTOCOL_RE
 from .package import ignored
 from .schema import SCHEMA
 
@@ -29,7 +29,7 @@ def run(ctx: Context) -> None:
     names = [n for n in ctx.pkg.names() if not ignored(n)]
     known = {MANIFEST} | {t["path"] for t in FIXED_TABLES.values()}
     for name in names:
-        if name in known or CAMPAIGN_RE.fullmatch(name) or CPT_DATA_RE.fullmatch(name):
+        if name in known or any(r.fullmatch(name) for r in (CAMPAIGN_RE, PROTOCOL_RE, CPT_DATA_RE)):
             continue
         ctx.out.add("W02", "unknown_file", name, file=name)
 
@@ -167,6 +167,31 @@ def _parse(ftype: str, raw: str, decimal: str = "."):
     return raw
 
 
+def _id_list(ctx: Context, t: Table, row: Row, f: dict, raw: str) -> None:
+    """Identifiers separated by +, each trimmed: E04 empty_list_item, duplicate_list_item, bad_id, reserved_name."""
+    column = t.col(f["name"])
+    items = [item.strip() for item in raw.split(TYPES["id_list"]["separator"])]
+    problems = []
+    if "" in items:
+        problems.append(("empty_list_item", {"value": raw}))
+    seen: set[str] = set()
+    for item in items:
+        if not item:
+            continue
+        check = ids.id_check(item, f.get("names_file", False))
+        if check:
+            problems.append((check, {"value": item}))
+        elif item in seen:
+            problems.append(("duplicate_list_item", {"value": raw, "item": item}))
+        seen.add(item)
+    for check, params in problems:
+        ctx.out.add("E04", check, t.path, row.line, column, **params)
+    if problems:
+        row.ok = False
+    else:
+        row.values[f["name"]] = items
+
+
 def _cell(ctx: Context, t: Table, row: Row, f: dict, raw: str) -> None:
     name = f["name"]
     column = t.col(name)
@@ -174,6 +199,19 @@ def _cell(ctx: Context, t: Table, row: Row, f: dict, raw: str) -> None:
         if f.get("required") is True:
             ctx.out.add("E04", "required_empty", t.path, row.line, column, allowed=closed_list(f), column=name)
             row.ok = False
+        return
+    if f["type"] == "id_list":
+        _id_list(ctx, t, row, f, raw)
+        return
+    problem = None
+    if f["type"] == "id":
+        check = ids.id_check(raw, f.get("names_file", False))
+        problem = ("E04", check) if check else None
+    elif f["type"] == "file_ref":
+        problem = ids.file_ref_check(raw)
+    if problem:
+        ctx.out.add(*problem, t.path, row.line, column, value=raw)
+        row.ok = False
         return
     try:
         value = _parse(f["type"], raw, t.decimal)

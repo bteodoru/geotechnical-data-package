@@ -20,7 +20,7 @@ CASES = [
     (L, '0.60,"Sol vegetal, cafeniu-negricios",', "0.60,,", ("error", "E04", "required_empty", L, 2, "description")),
     ("samples.csv", "F1-P1,F1,1.50", "F1-P1,F1,-1.50", ("error", "E04", "out_of_bounds", "samples.csv", 2, "depth_top[m]")),
     ("cpt/tests.csv", ",0.80,", ",1.80,", ("error", "E04", "out_of_bounds", "cpt/tests.csv", 2, "area_ratio")),
-    ("samples.csv", "F1-P1,F1,1.50", "F1 P1,F1,1.50", ("error", "E04", "bad_value", "samples.csv", 2, "sample_id")),
+    ("samples.csv", "F1-P1,F1,1.50", "F1 P1,F1,1.50", ("error", "E04", "bad_id", "samples.csv", 2, "sample_id")),
     ("points.csv", "8.00,2026-10-14", "8.00,14.10.2026", ("error", "E04", "bad_date", "points.csv", 2, "date_start")),
     ("points.csv", "8.00,2026-10-14", "8.00,2026-02-30", ("error", "E04", "bad_date", "points.csv", 2, "date_start")),
     ("water.csv", "T13:10+03:00", "T13:10", ("error", "E04", "bad_datetime", "water.csv", 2, "datetime")),
@@ -108,7 +108,7 @@ def test_unknown_file(pkg_a):
 
 
 def test_unknown_file_accept_newer(pkg_a):
-    sub(pkg_a, "manifest.toml", 'version = "0.1"', 'version = "0.2"')
+    sub(pkg_a, "manifest.toml", 'version = "0.2"', 'version = "0.3"')
     write(pkg_a, "profile_x/data.csv", "a\n1\n")
     report = validate(pkg_a, accept_newer=True)
     assert ("warning", "W02", "unknown_file", "profile_x/data.csv", None, "") in found(report)
@@ -160,9 +160,9 @@ def test_unknown_column_message_says_not_read(pkg_a):
 def test_identifier_up_to_64_characters(pkg_a):
     sub(pkg_a, "samples.csv", "F1-P1,F1,1.50", "P" + "1" * 63 + ",F1,1.50")
     sub(pkg_a, "lab/index.csv", "F1-P1,19.8,", "P" + "1" * 63 + ",19.8,")
-    assert not [i for i in validate(pkg_a).issues if i.check == "bad_value"]
+    assert not [i for i in validate(pkg_a).issues if i.check in ("bad_value", "bad_id")]
 
 
 def test_identifier_of_65_characters_is_e04(pkg_a):
     sub(pkg_a, "samples.csv", "F1-P1,F1,1.50", "P" + "1" * 64 + ",F1,1.50")
-    assert ("error", "E04", "bad_value", "samples.csv", 2, "sample_id") in found(validate(pkg_a))
+    assert ("error", "E04", "bad_id", "samples.csv", 2, "sample_id") in found(validate(pkg_a))

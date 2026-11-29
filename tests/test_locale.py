@@ -7,7 +7,7 @@ from gdp_validator.schema import SCHEMA
 from util import sub
 
 ROOT = Path(__file__).resolve().parent.parent
-LOCALE = json.loads((ROOT / "locales/gdp-0.1.ro.json").read_text(encoding="utf-8"))["entries"]
+LOCALE = json.loads((ROOT / "locales/gdp-0.2.ro.json").read_text(encoding="utf-8"))["entries"]
 
 
 def _resolve(path: str) -> bool:

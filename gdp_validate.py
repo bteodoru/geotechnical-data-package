@@ -1,4 +1,4 @@
-"""GDP v0.1 reference validator (command line).
+"""GDP v0.2 reference validator (command line).
 
     python3 gdp_validate.py [--draft] [--format text|json] [--lang ro] PACKAGE
 

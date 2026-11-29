@@ -10,7 +10,7 @@ from gdp_validator import validate
 from util import found, write
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = json.loads((ROOT / "gdp-0.1.schema.json").read_text(encoding="utf-8"))
+SCHEMA = json.loads((ROOT / "gdp-0.2.schema.json").read_text(encoding="utf-8"))
 P = "points.csv"
 
 

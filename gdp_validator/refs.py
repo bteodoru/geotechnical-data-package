@@ -1,7 +1,8 @@
 """Keys and references: E05, E06."""
 from __future__ import annotations
 
-from .context import Context
+from . import ids
+from .context import Context, Row
 from .schema import SCHEMA
 
 
@@ -11,6 +12,7 @@ def run(ctx: Context) -> None:
         _primary_key(ctx, t, spec)
         _foreign_keys(ctx, t, spec)
         _campaigns(ctx, t)
+        _protocols(ctx, t)
         _attachments(ctx, t)
 
 
@@ -18,16 +20,22 @@ def _primary_key(ctx, t, spec) -> None:
     key = spec.get("primary_key")
     if not key or spec.get("strictly_increasing") in key:
         return
-    seen: dict[tuple, int] = {}
+    id_fields = {f["name"] for f in spec["fields"] if f["type"] == "id"}
+    seen: dict[tuple, Row] = {}
     for row in t.rows:
         if not all(f in row.values for f in key):
             continue
-        k = tuple(row.values[f] for f in key)
-        if k in seen:
-            ctx.out.add("E05", "duplicate_key", t.path, row.line, t.col(key[0]),
-                        key="/".join(row.cells[f] for f in key), first_row=seen[k])
+        k = tuple(ids.fold(row.values[f]) if f in id_fields else row.values[f] for f in key)
+        first = seen.get(k)
+        if first is None:
+            seen[k] = row
+            continue
+        written = "/".join(row.cells[f] for f in key)
+        if all(row.values[f] == first.values[f] for f in key):
+            ctx.out.add("E05", "duplicate_key", t.path, row.line, t.col(key[0]), key=written, first_row=first.line)
         else:
-            seen[k] = row.line
+            ctx.out.add("E05", "duplicate_key_case", t.path, row.line, t.col(key[0]), key=written,
+                        other="/".join(first.cells[f] for f in key), first_row=first.line)
 
 
 def _foreign_keys(ctx, t, spec) -> None:
@@ -80,3 +88,12 @@ def _campaigns(ctx, t) -> None:
             if "point_id" in row.values and not row.cells.get("campaign"):
                 ctx.out.add("E06", "campaign_required", t.path, row.line, t.col("campaign"), allowed=list(ctx.campaigns),
                             point_id=row.values["point_id"], count=len(ctx.campaigns))
+
+
+def _protocols(ctx, t) -> None:
+    fields = [f["name"] for f in SCHEMA["tables"][t.name]["fields"] if f.get("references") == "protocol"]
+    for field in fields:
+        for row in t.rows:
+            for value in row.values.get(field, []):
+                if value not in ctx.protocols:
+                    ctx.out.add("E06", "protocol_unresolved", t.path, row.line, t.col(field), value=value)

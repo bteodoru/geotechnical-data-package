@@ -1,42 +1,73 @@
-"""Campaign declarations against the data: E11 standard_missing, fractions_missing."""
+"""Protocols against the data: E11 standard_missing, protocol_standard_missing, fractions_missing,
+protocol_conflict (row lists); W02 unused_protocol."""
 from __future__ import annotations
 
-from collections import defaultdict
-
 from .context import Context
-from .documents import FRACTIONS_REGISTRY, TESTS
+from .documents import FRACTIONS_REGISTRY, TESTS, check_conflicts
 from .schema import SCHEMA
 
 LAB_TESTS = {f["name"]: f["test"] for f in SCHEMA["tables"]["lab_index"]["fields"] if "test" in f}
 
 
-def tests_with_data(ctx: Context) -> dict[str, set[str]]:
-    """campaign id -> test keys that have data in rows of that campaign."""
-    out: dict[str, set[str]] = defaultdict(set)
+def data_rows(ctx: Context):
+    """(campaign, row protocols, tests with data) for every lab_index row and every CPT test."""
     lab = ctx.tables.get("lab_index")
     for row in (lab.rows if lab else []):
-        campaign = ctx.sample_campaign(row.values["sample_id"]) if "sample_id" in row.values else None
-        if campaign:
-            out[campaign] |= {test for field, test in LAB_TESTS.items() if field in row.values}
+        sample = ctx.row_by_key("samples", "sample_id", row.values.get("sample_id"))
+        if sample is None:
+            continue
+        tests = {test for field, test in LAB_TESTS.items() if field in row.values}
+        if "grain_size" in tests:
+            tests.add("fractions")
+        yield ctx.sample_campaign(sample.values["sample_id"]), sample.values.get("protocol", []), tests
     cpt = ctx.tables.get("cpt_tests")
     for row in (cpt.rows if cpt else []):
-        campaign = ctx.point_campaign(row.values["point_id"]) if "point_id" in row.values else None
-        if campaign:
-            out[campaign].add("cpt")
-    return out
+        if "point_id" in row.values:
+            yield ctx.point_campaign(row.values["point_id"]), row.values.get("protocol", []), {"cpt"}
 
 
 def run(ctx: Context) -> None:
-    for campaign, tests in sorted(tests_with_data(ctx).items()):
-        doc = ctx.campaigns.get(campaign)
-        if doc is None:
-            continue
+    _row_conflicts(ctx)
+    missing: set[tuple[str, str]] = set()
+    without_standard: set[tuple[str, str]] = set()
+    for campaign, protocols, tests in data_rows(ctx):
+        if not isinstance(ctx.campaigns.get(campaign), dict):
+            continue                          # no effective campaign (E06) or unreadable file (E01)
+        for test in tests:
+            protocol = ctx.resolve(campaign, protocols, test)
+            if protocol is None:
+                missing.add((campaign, test))
+            elif test != "fractions":
+                standards = ctx.protocols[protocol].get("standards")
+                if not isinstance(standards, dict) or test not in standards:
+                    without_standard.add((protocol, test))
+    for campaign, test in sorted(missing):
         path = f"campaigns/{campaign}.toml"
-        standards = doc.get("standards", {})
-        if isinstance(standards, dict):
-            for test in sorted(tests - set(standards)):
-                ctx.out.add("E11", "standard_missing", path, None, f"standards.{test}",
-                            allowed=[TESTS[test]["reference_standard"], "unknown"], test=test, campaign=campaign)
-        if "grain_size" in tests and "fractions" not in doc:
-            ctx.out.add("E11", "fractions_missing", path, None, "fractions.source",
+        if test == "fractions":
+            ctx.out.add("E11", "fractions_missing", path, None, "protocols",
                         allowed=list(FRACTIONS_REGISTRY) + ["custom"], campaign=campaign)
+        else:
+            ctx.out.add("E11", "standard_missing", path, None, "protocols",
+                        allowed=[TESTS[test]["reference_standard"], "unknown"], test=test, campaign=campaign)
+    for protocol, test in sorted(without_standard):
+        ctx.out.add("E11", "protocol_standard_missing", f"protocols/{protocol}.toml", None, f"standards.{test}",
+                    allowed=[TESTS[test]["reference_standard"], "unknown"], protocol=protocol, test=test)
+    _unused(ctx)
+
+
+def _row_conflicts(ctx: Context) -> None:
+    for name in ("samples", "cpt_tests"):
+        t = ctx.tables.get(name)
+        for row in (t.rows if t else []):
+            if len(row.values.get("protocol", [])) > 1:
+                check_conflicts(ctx, row.values["protocol"], t.path, row.line, t.col("protocol"))
+
+
+def _unused(ctx: Context) -> None:
+    used = {p for cid in ctx.campaigns for p in ctx.campaign_protocols(cid)}
+    for name in ("samples", "cpt_tests"):
+        t = ctx.tables.get(name)
+        used |= {p for row in (t.rows if t else []) for p in row.values.get("protocol", [])}
+    for pid in ctx.protocols:
+        if pid not in used:
+            ctx.out.add("W02", "unused_protocol", f"protocols/{pid}.toml", protocol=pid)

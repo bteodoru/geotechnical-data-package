@@ -1,7 +1,7 @@
 {
-  "$comment": "GDP (Geotechnical Data Package) v0.1 - machine-readable schema. Single source for the validator, table documentation and database schema. Language-neutral: human-language labels live in optional locale files.",
+  "$comment": "GDP (Geotechnical Data Package) v0.2 - machine-readable schema. Single source for the validator, table documentation and database schema. Language-neutral: human-language labels live in optional locale files.",
   "format": "gdp",
-  "version": "0.1",
+  "version": "0.2",
   "localization": {
     "path": "locales/gdp-{version}.{lang}.json",
     "optional": true,
@@ -17,7 +17,20 @@
   "types": {
     "id": {
       "base": "string",
-      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+      "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9_-])?$",
+      "note": "1-64 characters, no '.' at the start or the end. Keeps its casing, but two identifiers of one table, or two campaign or protocol files, must not differ only in letter case.",
+      "reserved_file_names": {
+        "pattern": "^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?$",
+        "case_insensitive": true,
+        "applies_to": "identifiers that name files: campaign ids, protocol ids, cpt_tests.test_id",
+        "note": "Windows reserved device names, refused with or without an extension."
+      }
+    },
+    "id_list": {
+      "base": "string",
+      "item": "id",
+      "separator": "+",
+      "note": "One or more identifiers separated by '+' (LABY-PIP+LABY-IMM); spaces around '+' are ignored. No empty item and no repeated item."
     },
     "text": {
       "base": "string"
@@ -49,8 +62,8 @@
     },
     "file_ref": {
       "base": "string",
-      "pattern": "^[^#]+(#page=[1-9][0-9]*)?$",
-      "note": "Path relative to attachments/, optionally followed by #page=N (1-based PDF page)."
+      "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?!(?:.*[/\\\\])?\\.\\.(?:[/\\\\#]|$))[^#\\\\]+(#page=[1-9][0-9]*)?$",
+      "note": "Path relative to attachments/, optionally followed by #page=N (1-based PDF page). '/' is the only separator; no '..' segment; no absolute path (/..., C:/..., C:\\...)."
     }
   },
   "unit_system": {
@@ -260,7 +273,8 @@
               },
               "crs": {
                 "type": "string",
-                "pattern": "^EPSG:\\d+$"
+                "pattern": "^EPSG:\\d+$",
+                "description": "A projected CRS with metres as unit."
               },
               "vertical_datum": {
                 "type": "string"
@@ -288,7 +302,9 @@
           },
           "profiles": {
             "type": "object",
-            "additionalProperties": false,
+            "additionalProperties": {
+              "type": "string"
+            },
             "properties": {
               "cpt": {
                 "type": "string"
@@ -320,6 +336,33 @@
             "type": "integer",
             "minimum": 1900,
             "maximum": 2100
+          },
+          "protocols": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9_-])?$"
+            },
+            "uniqueItems": true,
+            "description": "Default protocols of the campaign; two of them must not declare the same test."
+          }
+        }
+      }
+    },
+    "protocol": {
+      "path": "protocols/{protocol}.toml",
+      "key_from_path": "protocol",
+      "min_count": 0,
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "organisation": {
+            "type": "string"
           },
           "standards": {
             "type": "object",
@@ -516,7 +559,8 @@
           "type": "number",
           "unit": "m",
           "required": true,
-          "minimum": 0
+          "minimum": 0,
+          "description": "For a CPT point, measured along the penetration."
         },
         {
           "name": "station",
@@ -711,7 +755,8 @@
           "name": "depth",
           "type": "number",
           "unit": "m",
-          "required": true
+          "required": true,
+          "description": "Depth of the water level below ground level; negative = above ground level (artesian)."
         },
         {
           "name": "datetime",
@@ -767,10 +812,12 @@
           "required": true
         },
         {
-          "name": "campaign",
-          "type": "id",
+          "name": "protocol",
+          "type": "id_list",
           "required": false,
-          "references": "campaign"
+          "references": "protocol",
+          "names_file": true,
+          "description": "Protocols of this row, separated by +. For each test they declare, they take precedence over the protocols of the campaign. Empty = the campaign's protocols."
         },
         {
           "name": "depth_top",
@@ -949,12 +996,22 @@
         {
           "name": "test_id",
           "type": "id",
-          "required": true
+          "required": true,
+          "names_file": true,
+          "description": "Also the name of the data file cpt/data/<test_id>.csv."
         },
         {
           "name": "point_id",
           "type": "id",
           "required": true
+        },
+        {
+          "name": "protocol",
+          "type": "id_list",
+          "required": false,
+          "references": "protocol",
+          "names_file": true,
+          "description": "Protocols of this row, separated by +. For each test they declare, they take precedence over the protocols of the campaign. Empty = the campaign's protocols."
         },
         {
           "name": "date",
@@ -965,7 +1022,8 @@
           "name": "cone_area",
           "type": "number",
           "unit": "cm2",
-          "required": true
+          "required": true,
+          "description": "Usually 10 or 15; not restricted."
         },
         {
           "name": "area_ratio",
@@ -974,7 +1032,8 @@
             "data_column": "u"
           },
           "minimum": 0,
-          "maximum": 1
+          "maximum": 1,
+          "description": "Required for a CPTu: a test whose data file has a u column."
         },
         {
           "name": "filter_position",
@@ -982,7 +1041,8 @@
           "required_if": {
             "data_column": "u"
           },
-          "vocabulary": "filter_position"
+          "vocabulary": "filter_position",
+          "description": "Required for a CPTu: a test whose data file has a u column."
         },
         {
           "name": "predrill_depth",
@@ -1020,7 +1080,9 @@
           "name": "depth",
           "type": "number",
           "unit": "m",
-          "required": true
+          "required": true,
+          "minimum": 0,
+          "description": "Penetration length, measured along the penetration."
         },
         {
           "name": "qc",
@@ -1042,14 +1104,16 @@
         {
           "name": "inclination",
           "type": "number",
-          "unit": "deg"
+          "unit": "deg",
+          "description": "Inclination from the vertical."
         }
       ]
     }
   },
   "derivations": {
     "sample_reference_depth": "depth_base empty ? depth_top : (depth_top + depth_base) / 2",
-    "sample_campaign": "samples.campaign ?? points.campaign ?? (the package's only campaign)",
+    "point_campaign": "points.campaign ?? (the package's only campaign); samples, layers, water and CPT tests take the campaign of their point",
+    "test_protocol": "for a test with data in a row (lab_index: the protocols of its sample; cpt data: those of its CPT test): the protocol of the row that declares the test, else the protocol of the campaign that declares it. A protocol declares a test when it names it in [standards] or [methods]; standard and method always come from the same protocol. [fractions] is resolved the same way, independently of grain_size",
     "sample_unit": "layer of the point with depth_top <= reference_depth < depth_base (the last layer includes its base when base = final_depth) -> layers.unit",
     "cpt_unit": "layer of the test's point with depth_top <= depth < depth_base (the last layer includes its base when base = final_depth) -> layers.unit"
   },
@@ -1057,7 +1121,7 @@
     {
       "code": "E01",
       "level": "error",
-      "text": "manifest.toml and the campaign files are valid TOML and match their schemas (format, version, project.uuid, project.id, project.name, project.crs).",
+      "text": "manifest.toml, the campaign files and the protocol files are valid TOML and match their schemas (format, version, project.uuid, project.id, project.name, project.crs).",
       "checks": {
         "manifest_missing": {
           "message": "manifest.toml not found",
@@ -1128,7 +1192,7 @@
     {
       "code": "E04",
       "level": "error",
-      "text": "Values parse as the column type; required fields are not empty.",
+      "text": "Values parse as the column type; required fields are not empty; a list separated by + has no empty or repeated item; identifiers that name files (test_id, campaign and protocol files) are not Windows reserved names.",
       "checks": {
         "bad_value": {
           "message": "{value} is not a valid {type}"
@@ -1151,23 +1215,44 @@
         },
         "bad_datetime": {
           "message": "{value} is not a valid date and time (YYYY-MM-DDThh:mm with time zone, e.g. 2026-10-14T09:30+03:00); in a spreadsheet, enter it as text in this form"
+        },
+        "bad_id": {
+          "message": "{value} is not a valid identifier: 1 to 64 characters A-Z a-z 0-9 _ - ., not starting or ending with ."
+        },
+        "reserved_name": {
+          "message": "{value} is a reserved file name in Windows (CON, PRN, AUX, NUL, COM1-COM9, LPT1-LPT9)"
+        },
+        "bad_file_ref": {
+          "message": "{value} is not a valid path in attachments/: relative, without .. segments, optionally followed by #page=N"
+        },
+        "empty_list_item": {
+          "message": "{value}: empty item in a list separated by +"
+        },
+        "duplicate_list_item": {
+          "message": "{value}: {item} appears more than once"
         }
       }
     },
     {
       "code": "E05",
       "level": "error",
-      "text": "Primary keys are unique.",
+      "text": "Primary keys are unique; identifiers are compared without regard to letter case, and so are the names of campaign files and of protocol files.",
       "checks": {
         "duplicate_key": {
           "message": "duplicate key {key} (first at row {first_row})"
+        },
+        "duplicate_key_case": {
+          "message": "key {key} differs only in letter case from {other} (row {first_row})"
+        },
+        "duplicate_file_case": {
+          "message": "{file} differs only in letter case from {other}"
         }
       }
     },
     {
       "code": "E06",
       "level": "error",
-      "text": "References resolve (including layers.unit and campaign -> file). With several campaigns, every point names one; source_file points to a file in attachments/.",
+      "text": "References resolve (including layers.unit, campaign -> file and protocol -> file). With several campaigns, every point names one; source_file points to a file in attachments/.",
       "checks": {
         "unresolved": {
           "message": "{column} {value} not found in {table}"
@@ -1179,15 +1264,21 @@
           "message": "point {point_id} names no campaign; the package has {count} campaigns",
           "missing": true
         },
+        "protocol_unresolved": {
+          "message": "protocol {value} has no file protocols/{value}.toml"
+        },
         "source_unresolved": {
           "message": "source file {value} not found in attachments/"
+        },
+        "source_backslash": {
+          "message": "source file {value}: use / as path separator"
         }
       }
     },
     {
       "code": "E07",
       "level": "error",
-      "text": "depth_top < depth_base; depths within [0, final_depth].",
+      "text": "depth_top < depth_base; depths are <= final_depth of the point. A water depth may be negative (a level above ground level); other depths are >= 0 (E04).",
       "checks": {
         "top_not_above_base": {
           "message": "depth_base ({base}) <= depth_top ({top})"
@@ -1226,7 +1317,7 @@
     {
       "code": "E10",
       "level": "error",
-      "text": "Codes come from the vocabularies; wL >= wP; campaign test keys and methods from the vocabulary or prefixed x_.",
+      "text": "Codes come from the vocabularies; wL >= wP; protocol test keys and methods from the vocabulary or prefixed x_.",
       "checks": {
         "unknown_code": {
           "message": "{value} is not in {vocabulary} (allowed: {allowed})"
@@ -1245,14 +1336,21 @@
     {
       "code": "E11",
       "level": "error",
-      "text": "Every test with data has its standard declared in the row's campaign; fractions.source is known, or custom with upper_mm.",
+      "text": "For every test with data, a protocol declares it (the row's protocols first, then the campaign's) and gives its standard. Two protocols of one list do not declare the same test. Grain-size data have [fractions], resolved the same way; fractions.source is known, or custom with upper_mm.",
       "checks": {
         "standard_missing": {
-          "message": "{test} has data in campaign {campaign} but no standard is declared",
+          "message": "{test} has data in campaign {campaign}, but neither the campaign's protocols nor the row's declare it",
           "missing": true
         },
+        "protocol_standard_missing": {
+          "message": "protocol {protocol} declares {test} without a standard, and {test} has data with it",
+          "missing": true
+        },
+        "protocol_conflict": {
+          "message": "{test} is declared by both {first} and {second}"
+        },
         "fractions_missing": {
-          "message": "campaign {campaign} has grain-size data but no [fractions]",
+          "message": "campaign {campaign} has grain-size data, but neither the campaign's protocols nor the row's declare [fractions]",
           "missing": true
         },
         "fractions_source_unknown": {
@@ -1296,13 +1394,19 @@
     {
       "code": "W02",
       "level": "warning",
-      "text": "Unknown column without x_ prefix.",
+      "text": "Unknown column without x_ prefix; unknown file; unknown profile in the manifest; protocol file used by no campaign and no row.",
       "checks": {
         "unknown_column": {
           "message": "unknown column {column}: not read (custom columns need the x_ prefix)"
         },
         "unknown_file": {
           "message": "unknown file {file}"
+        },
+        "unknown_profile": {
+          "message": "unknown profile {profile}: not checked"
+        },
+        "unused_protocol": {
+          "message": "protocol {protocol} is used by no campaign and no row"
         }
       }
     },

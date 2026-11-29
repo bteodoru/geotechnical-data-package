@@ -1,13 +1,34 @@
-"""Construiește două pachete de test, ambele cu un punct F1, pentru a verifica încărcarea multi-proiect.
+"""Builds two test packages, both with a point F1, to check multi-project loading.
 
-A: exemplul din specificație (o campanie, rho, CPTu).
-B: alt proiect, două campanii (C2016 cu limite custom), gamma în loc de rho, fără CPT.
+A: the specification example (one campaign with protocols LABY and CPT-X, rho, CPTu).
+B: another project, two campaigns (C2016 with an old laboratory's protocol and custom limits, C2026 with LABY),
+   one sample naming a delta protocol (LABY-PIP), gamma instead of rho, no CPT.
+The file protocols/LABY.toml is the same in both packages: a laboratory reuses its protocols across projects.
 """
 import math
 import zipfile
 from pathlib import Path
 
 OUT = Path(__file__).with_name("examples")
+
+LABY = '''description  = "Laborator Y: indici fizici"
+organisation = "Laborator Y"
+
+[standards]
+water_content    = "SR EN ISO 17892-1"
+bulk_density     = "SR EN ISO 17892-2"
+particle_density = "SR EN ISO 17892-3"
+grain_size       = "SR EN ISO 17892-4"
+atterberg        = "SR EN ISO 17892-12"
+
+[methods]
+bulk_density = "linear_measurement"
+grain_size   = "sieving_hydrometer"
+atterberg    = "fall_cone"
+
+[fractions]
+source = "SR EN ISO 14688-1"
+'''
 
 
 def cpt_series() -> str:
@@ -20,7 +41,7 @@ def cpt_series() -> str:
             qc, fs, u = 1.80 + wiggle, 60.0, 2.0
         elif z < 3.90:   # loess
             qc, fs, u = 2.10 + 0.10 * z + wiggle, 62.0 + 4.0 * z, 2.0 + 0.5 * z
-        else:            # argilă marnoasă, sub nivelul apei
+        else:            # marly clay, below the water level
             qc, fs = 1.40 + 0.06 * z + wiggle, 70.0 + 3.0 * z
             u = max(0.0, (z - 4.95) * 9.81) + 25.0 * (z - 3.9)
         incl = 0.4 + 0.07 * z
@@ -30,7 +51,7 @@ def cpt_series() -> str:
 
 A = {
     "manifest.toml": '''format  = "gdp"
-version = "0.1"
+version = "0.2"
 
 [project]
 uuid           = "3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90"
@@ -46,28 +67,20 @@ date         = 2026-11-24
 software     = "make_examples.py"
 
 [profiles]
-cpt       = "0.1"
-lab_index = "0.1"
+cpt       = "0.2"
+lab_index = "0.2"
 ''',
     "campaigns/C2026.toml": '''description  = "Studiu geotehnic pentru autorizare"
-organisation = "Laborator Y"
+organisation = "Firma A"
 year         = 2026
+protocols    = ["LABY", "CPT-X"]
+''',
+    "protocols/LABY.toml": LABY,
+    "protocols/CPT-X.toml": '''description  = "Firma X: penetrare statică"
+organisation = "Firma X"
 
 [standards]
-water_content    = "SR EN ISO 17892-1"
-bulk_density     = "SR EN ISO 17892-2"
-particle_density = "SR EN ISO 17892-3"
-grain_size       = "SR EN ISO 17892-4"
-atterberg        = "SR EN ISO 17892-12"
-cpt              = "SR EN ISO 22476-1"
-
-[methods]
-bulk_density = "linear_measurement"
-grain_size   = "sieving_hydrometer"
-atterberg    = "fall_cone"
-
-[fractions]
-source = "SR EN ISO 14688-1"
+cpt = "SR EN ISO 22476-1"
 ''',
     "points.csv": '''point_id,type,easting[m],northing[m],elevation[m],final_depth[m],date_start,date_end,method,remarks
 F1,borehole,697412.35,634988.10,52.40,8.00,2026-10-14,2026-10-14,"rotativ uscat, Ø 146 mm",
@@ -108,7 +121,7 @@ CPT1,CPT1,2026-10-15,10,0.80,u2,0.40,Pagani TG 63-150,
 
 B = {
     "manifest.toml": '''format  = "gdp"
-version = "0.1"
+version = "0.2"
 
 [project]
 uuid = "9b1d6f40-2c8e-4a7b-b3e5-0f6a1c2d3e4f"
@@ -122,11 +135,18 @@ organisation = "Firma B"
 date         = 2026-11-20
 
 [profiles]
-lab_index = "0.1"
+lab_index = "0.2"
 ''',
-    "campaigns/C2016.toml": '''description  = "Studiu preliminar"
+    "campaigns/C2016.toml": '''description = "Studiu preliminar"
+year        = 2016
+protocols   = ["LABX-2016"]
+''',
+    "campaigns/C2026.toml": '''description = "Studiu geotehnic"
+year        = 2026
+protocols   = ["LABY"]
+''',
+    "protocols/LABX-2016.toml": '''description  = "Laborator X, 2016: standardele nu sunt menționate în buletine"
 organisation = "Laborator X"
-year         = 2016
 
 [standards]
 water_content = "unknown"
@@ -141,21 +161,15 @@ atterberg = "casagrande"
 source   = "custom"
 upper_mm = { clay = 0.005, silt = 0.05, sand = 2.0, gravel = 70.0 }
 ''',
-    "campaigns/C2026.toml": '''description = "Studiu geotehnic"
-year        = 2026
+    "protocols/LABY.toml": LABY,
+    "protocols/LABY-PIP.toml": '''description  = "Laborator Y: granulometrie prin cernere și pipetare"
+organisation = "Laborator Y"
 
 [standards]
-water_content = "SR EN ISO 17892-1"
-bulk_density  = "SR EN ISO 17892-2"
-atterberg     = "SR EN ISO 17892-12"
-grain_size    = "SR EN ISO 17892-4"
+grain_size = "SR EN ISO 17892-4"
 
 [methods]
-atterberg  = "fall_cone"
 grain_size = "sieving_pipette"
-
-[fractions]
-source = "SR EN ISO 14688-1"
 ''',
     "points.csv": '''point_id,type,campaign,easting[m],northing[m],elevation[m],final_depth[m]
 F1,borehole,C2016,698120.00,636410.00,61.20,10.00
@@ -171,10 +185,10 @@ F1,5.20,10.00,Argilă marnoasă,U2
 F2,0.00,4.80,Praf argilos loessoid,U1
 F2,4.80,12.00,Argilă marnoasă,U2
 ''',
-    "samples.csv": '''sample_id,point_id,depth_top[m],depth_base[m],kind
-F1-P1,F1,2.00,2.30,undisturbed
-F2-P1,F2,2.50,2.80,undisturbed
-F2-P2,F2,6.00,6.30,undisturbed
+    "samples.csv": '''sample_id,point_id,protocol,depth_top[m],depth_base[m],kind
+F1-P1,F1,,2.00,2.30,undisturbed
+F2-P1,F2,,2.50,2.80,undisturbed
+F2-P2,F2,LABY-PIP,6.00,6.30,undisturbed
 ''',
     "lab/index.csv": '''sample_id,w[%],wL[%],wP[%],gamma[kN/m3],clay[%],silt[%],sand[%],gravel[%]
 F1-P1,18.5,35,20,18.4,22,63,15,0

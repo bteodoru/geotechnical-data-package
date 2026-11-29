@@ -81,3 +81,20 @@ def test_no_w07_without_units(pkg_a):
     delete(pkg_a, "units.csv")
     sub(pkg_a, L, "Cl,U2", "Cl,")
     assert not _issues(pkg_a, "W07")
+
+
+def test_negative_water_depth_accepted(pkg_a):
+    """A negative water depth is a level above ground level (artesian)."""
+    sub(pkg_a, "water.csv", "F1,stable,4.95", "F1,stable,-0.30")
+    assert validate(pkg_a).issues == []
+
+
+@pytest.mark.parametrize("file,old,new,column", [
+    ("layers.csv", "F1,0.00,0.60", "F1,-0.10,0.60", "depth_top[m]"),
+    ("samples.csv", "F1-P1,F1,1.50", "F1-P1,F1,-1.50", "depth_top[m]"),
+    ("cpt/data/CPT1.csv", "\n0.42,", "\n-0.42,", "depth[m]"),
+])
+def test_other_depths_stay_non_negative(pkg_a, file, old, new, column):
+    sub(pkg_a, file, old, new)
+    assert any(i[1:3] == ("E04", "out_of_bounds") and i[3] == file and i[5] == column
+               for i in found(validate(pkg_a)))

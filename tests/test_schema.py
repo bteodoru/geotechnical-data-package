@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = json.loads((ROOT / "gdp-0.1.schema.json").read_text(encoding="utf-8"))
+SCHEMA = json.loads((ROOT / "gdp-0.2.schema.json").read_text(encoding="utf-8"))
 
 EXPECTED = {
     "E01": {"manifest_missing", "manifest_elsewhere", "toml_syntax", "schema_violation", "required_key", "version_unsupported"},
@@ -13,18 +13,20 @@ EXPECTED = {
     "E03": {"missing_column", "wrong_unit", "duplicate_column", "bad_header", "unreadable", "not_utf8",
             "separator_unknown"},
     "E04": {"bad_value", "required_empty", "out_of_bounds", "row_length", "decimal_mark",
-            "bad_date", "bad_datetime"},
-    "E05": {"duplicate_key"},
-    "E06": {"unresolved", "campaign_unresolved", "campaign_required", "source_unresolved"},
+            "bad_date", "bad_datetime", "bad_id", "reserved_name", "bad_file_ref", "empty_list_item",
+            "duplicate_list_item"},
+    "E05": {"duplicate_key", "duplicate_key_case", "duplicate_file_case"},
+    "E06": {"unresolved", "campaign_unresolved", "campaign_required", "protocol_unresolved", "source_unresolved",
+            "source_backslash"},
     "E07": {"top_not_above_base", "beyond_final_depth"},
     "E08": {"overlap"},
     "E09": {"data_file_missing", "orphan_data_file", "not_increasing"},
     "E10": {"unknown_code", "wL_below_wP", "unknown_test", "unknown_method"},
-    "E11": {"standard_missing", "fractions_missing", "fractions_source_unknown",
-            "custom_without_upper_mm", "upper_mm_not_custom"},
+    "E11": {"standard_missing", "protocol_standard_missing", "protocol_conflict", "fractions_missing",
+            "fractions_source_unknown", "custom_without_upper_mm", "upper_mm_not_custom"},
     "E12": {"both_groups"},
     "W01": {"gap", "not_from_surface", "not_to_final_depth"},
-    "W02": {"unknown_column", "unknown_file"},
+    "W02": {"unknown_column", "unknown_file", "unknown_profile", "unused_protocol"},
     "W03": {"implausible"},
     "W04": {"fractions_sum"},
     "W05": {"unknown_standard"},
@@ -36,7 +38,8 @@ MISSING = {
     ("E01", "manifest_missing"), ("E01", "required_key"),
     ("E02", "no_points"), ("E02", "no_campaigns"),
     ("E03", "missing_column"), ("E04", "required_empty"), ("E06", "campaign_required"),
-    ("E11", "standard_missing"), ("E11", "fractions_missing"), ("E11", "custom_without_upper_mm"),
+    ("E11", "standard_missing"), ("E11", "protocol_standard_missing"), ("E11", "fractions_missing"),
+    ("E11", "custom_without_upper_mm"),
 }
 
 
@@ -67,8 +70,8 @@ def test_placeholders():
 
 def test_e01_text():
     e01 = next(r for r in SCHEMA["rules"] if r["code"] == "E01")
-    assert e01["text"] == ("manifest.toml and the campaign files are valid TOML and match their schemas "
-                           "(format, version, project.uuid, project.id, project.name, project.crs).")
+    assert e01["text"] == ("manifest.toml, the campaign files and the protocol files are valid TOML and match "
+                           "their schemas (format, version, project.uuid, project.id, project.name, project.crs).")
 
 
 def test_required_if():
@@ -80,4 +83,4 @@ def test_required_if():
 def test_ddl_unchanged():
     out = subprocess.run([sys.executable, "gdp_db.py", "ddl"], cwd=ROOT, capture_output=True,
                          text=True, check=True).stdout
-    assert out == (ROOT / "gdp-0.1.db.sql").read_text(encoding="utf-8")
+    assert out == (ROOT / "gdp-0.2.db.sql").read_text(encoding="utf-8")

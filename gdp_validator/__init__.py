@@ -1,4 +1,4 @@
-"""GDP v0.1 reference validator."""
+"""GDP v0.2 reference validator."""
 from .core import validate
 from .package import PackageError
 from .report import Issue, Report

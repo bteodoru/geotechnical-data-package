@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-SCHEMA_PATH = Path(__file__).resolve().parent.parent / "gdp-0.1.schema.json"
+SCHEMA_PATH = Path(__file__).resolve().parent.parent / "gdp-0.2.schema.json"
 SCHEMA: dict = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 VERSION: str = SCHEMA["version"]
 

@@ -47,6 +47,7 @@ class Context:
     accept_newer: bool = False
     manifest: dict | None = None
     campaigns: dict[str, dict | None] = field(default_factory=dict)
+    protocols: dict[str, dict | None] = field(default_factory=dict)
     tables: dict[str, Table] = field(default_factory=dict)
     cpt_data: dict[str, Table] = field(default_factory=dict)
     _index: dict = field(default_factory=dict, repr=False)
@@ -74,11 +75,29 @@ class Context:
         return None if row is None else self._campaign_or_single(row.values.get("campaign"))
 
     def sample_campaign(self, sample_id: str) -> str | None:
-        """Derivation sample_campaign: samples.campaign ?? points.campaign ?? the only campaign."""
+        """Effective campaign of a sample: the campaign of its point."""
         row = self.row_by_key("samples", "sample_id", sample_id)
-        if row is None:
-            return None
-        if row.values.get("campaign") is not None:
-            return self._campaign_or_single(row.values["campaign"])
-        point = row.values.get("point_id")
+        point = None if row is None else row.values.get("point_id")
         return None if point is None else self.point_campaign(point)
+
+    def campaign_protocols(self, campaign: str | None) -> list[str]:
+        """Default protocols of a campaign, as listed in its file."""
+        doc = self.campaigns.get(campaign) if campaign else None
+        listed = doc.get("protocols") if isinstance(doc, dict) else None
+        return [p for p in listed if isinstance(p, str)] if isinstance(listed, list) else []
+
+    def declared(self, protocol: str) -> set[str]:
+        """Test keys a protocol declares ([standards] or [methods]), plus "fractions" if it has [fractions]."""
+        doc = self.protocols.get(protocol)
+        if not isinstance(doc, dict):
+            return set()
+        out = {k for section in ("standards", "methods") if isinstance(doc.get(section), dict) for k in doc[section]}
+        return out | ({"fractions"} if "fractions" in doc else set())
+
+    def resolve(self, campaign: str | None, row_protocols: list[str], test: str) -> str | None:
+        """Protocol that gives `test` (or "fractions") for a row: the row's protocols first, then the campaign's."""
+        for protocols in (row_protocols, self.campaign_protocols(campaign)):
+            for protocol in protocols:
+                if test in self.declared(protocol):
+                    return protocol
+        return None

@@ -62,7 +62,7 @@ def test_required_key_reported_once(pkg_a, pkg_b):
     sub(pkg_a, "manifest.toml", 'name           = "Clădire socială, extindere anexă"\n', "")
     assert sorted(i.column for i in validate(pkg_a).issues if i.check == "required_key") == \
         ["project.name", "project.uuid"]
-    sub(pkg_b, "campaigns/C2016.toml", ", silt = 0.05, sand = 2.0, gravel = 70.0", "")
+    sub(pkg_b, "protocols/LABX-2016.toml", ", silt = 0.05, sand = 2.0, gravel = 70.0", "")
     assert len([i for i in validate(pkg_b).issues if i.check == "required_key"]) == 3
 
 
@@ -72,7 +72,7 @@ def test_campaign_dotfile_ignored(pkg_a):
 
 
 def test_method_for_test_without_methods(pkg_a):
-    sub(pkg_a, "campaigns/C2026.toml", 'atterberg    = "fall_cone"', 'atterberg    = "fall_cone"\nwater_content = "oven"')
+    sub(pkg_a, "protocols/LABY.toml", 'atterberg    = "fall_cone"', 'atterberg    = "fall_cone"\nwater_content = "oven"')
     [issue] = [i for i in validate(pkg_a).issues if i.check == "unknown_method"]
     assert issue.allowed == ()
     assert "n, o" not in issue.message

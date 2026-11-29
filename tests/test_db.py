@@ -31,16 +31,45 @@ def test_refuses_invalid(pkg_a):
 
 
 def test_accept_newer(pkg_a):
-    sub(pkg_a, "manifest.toml", 'version = "0.1"', 'version = "0.2"')
+    sub(pkg_a, "manifest.toml", 'version = "0.2"', 'version = "0.3"')
     write(pkg_a, "profile_x/data.csv", "a\n1\n")
     db = _db()
     with pytest.raises(ValueError, match="E01"):
         gdp_db.load(db, pkg_a)
     gdp_db.load(db, pkg_a, accept_newer=True)
-    assert db.execute("SELECT format_version FROM projects").fetchone()[0] == "0.2"
+    assert db.execute("SELECT format_version FROM projects").fetchone()[0] == "0.3"
 
 
 def test_cli_accept_newer(pkg_a, tmp_path, capsys):
-    sub(pkg_a, "manifest.toml", 'version = "0.1"', 'version = "0.2"')
+    sub(pkg_a, "manifest.toml", 'version = "0.2"', 'version = "0.3"')
     gdp_db.main(["load", "--accept-newer", str(tmp_path / "x.sqlite"), str(pkg_a)])
     assert "IS-2026-014" in capsys.readouterr().out
+
+
+def test_uuid_of_another_project_refused(pkg_a):
+    """A copied manifest: same project.uuid, different project.id."""
+    db = _db()
+    gdp_db.load(db, pkg_a)
+    sub(pkg_a, "manifest.toml", 'id             = "IS-2026-014"', 'id             = "IS-2026-099"')
+    with pytest.raises(gdp_db.ImportRefused, match=r"stored as project IS-2026-014, the package names project IS-2026-099"):
+        gdp_db.load(db, pkg_a)
+    assert db.execute("SELECT id FROM projects").fetchall() == [("IS-2026-014",)]
+    gdp_db.load(db, pkg_a, replace=True)
+    assert db.execute("SELECT id FROM projects").fetchall() == [("IS-2026-099",)]
+
+
+def test_same_project_reimported(pkg_a):
+    db = _db()
+    gdp_db.load(db, pkg_a)
+    gdp_db.load(db, pkg_a)
+    assert db.execute("SELECT count(*) FROM points").fetchone()[0] == 2
+
+
+def test_cli_replace(pkg_a, tmp_path, capsys):
+    db = str(tmp_path / "x.sqlite")
+    gdp_db.main(["load", db, str(pkg_a)])
+    sub(pkg_a, "manifest.toml", 'id             = "IS-2026-014"', 'id             = "IS-2026-099"')
+    with pytest.raises(SystemExit, match="--replace"):
+        gdp_db.main(["load", db, str(pkg_a)])
+    gdp_db.main(["load", "--replace", db, str(pkg_a)])
+    assert "loaded: IS-2026-099" in capsys.readouterr().out

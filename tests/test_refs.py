@@ -47,14 +47,6 @@ def test_campaign_required_draft(pkg_b):
     assert issue.level == "missing" and issue.params == {"point_id": "F2", "count": "2"}
 
 
-def test_sample_campaign_unresolved(pkg_b):
-    write(pkg_b, "samples.csv", "sample_id,point_id,campaign,depth_top[m],depth_base[m],kind\n"
-                                "F1-P1,F1,V2026,2.00,2.30,undisturbed\n"
-                                "F2-P1,F2,,2.50,2.80,undisturbed\n"
-                                "F2-P2,F2,,6.00,6.30,undisturbed\n")
-    assert ("error", "E06", "campaign_unresolved", "samples.csv", 2, "campaign") in found(validate(pkg_b))
-
-
 def _ctx(path):
     ctx = Context(pkg=Package(path), out=Collector(False, None))
     documents.run_manifest(ctx)

@@ -103,7 +103,7 @@ def test_source_file_unresolved(pkg_a):
 def test_source_file_bad_fragment(pkg_a, value):
     write(pkg_a, "attachments/buletin.pdf", b"%PDF-1.4")
     _lab_source(pkg_a, value)
-    assert ("error", "E04", "bad_value", "lab/index.csv", 2, "source_file") in found(validate(pkg_a))
+    assert ("error", "E04", "bad_file_ref", "lab/index.csv", 2, "source_file") in found(validate(pkg_a))
 
 
 def test_db_loads_source_and_station(pkg_a):
@@ -116,3 +116,27 @@ def test_db_loads_source_and_station(pkg_a):
     assert db.execute("SELECT source_file FROM lab_index WHERE sample_id='F1-P1'").fetchone()[0] == "buletin.pdf#page=3"
     assert db.execute("SELECT station, offset, alignment FROM points WHERE point_id='F1'").fetchone() == \
         (12345.6, -7.5, "dig")
+
+
+@pytest.mark.parametrize("value", ["../buletin.pdf", "lab/../buletin.pdf", "..", "/buletin.pdf",
+                                   "C:/buletin.pdf", "C:\\lab\\buletin.pdf", "..\\buletin.pdf"])
+def test_source_file_not_relative(pkg_a, value):
+    """Amendment: no .. segment, no absolute path; protects implementations that resolve paths."""
+    write(pkg_a, "attachments/buletin.pdf", b"%PDF-1.4")
+    _lab_source(pkg_a, value)
+    assert found(validate(pkg_a)) == {("error", "E04", "bad_file_ref", "lab/index.csv", 2, "source_file")}
+
+
+def test_source_file_backslash(pkg_a):
+    write(pkg_a, "attachments/lab/buletin.pdf", b"%PDF-1.4")
+    _lab_source(pkg_a, "lab\\buletin.pdf#page=2")
+    report = validate(pkg_a)
+    assert found(report) == {("error", "E06", "source_backslash", "lab/index.csv", 2, "source_file")}
+    assert report.issues[0].message == "source file lab\\buletin.pdf#page=2: use / as path separator"
+
+
+@pytest.mark.parametrize("value", ["..buletin.pdf", "lab/..buletin.pdf"])
+def test_source_file_dots_in_names_accepted(pkg_a, value):
+    write(pkg_a, f"attachments/{value}", b"%PDF-1.4")
+    _lab_source(pkg_a, value)
+    assert validate(pkg_a).issues == []

@@ -12,17 +12,18 @@ Compared with AGS 4 and DIGGS:
 | Names | abbreviated codes (`GEOL_TOP`) | namespaced XML elements (`totalMeasuredDepth`) | readable names with the unit in the header (`depth_top[m]`) |
 | Keys | `LOCA_ID` for locations; composite keys in child groups (`LOCA_ID`, `GEOL_TOP`, `GEOL_BASE`) | `gml:id` on identifiable objects, referenced with `xlink:href="#id"` | one identifier per entity, unique in the project (layers: point and top depth) |
 | Units | declared per group in the UNIT row | given with measured values (`uom="m"`), depending on the data type | fixed per field, written once in the header |
-| Context | standards in `STND`, methods in test fields (`*_METH`) | a `procedure` with each test | per campaign: standards, methods and grain-size limits declared once |
+| Context | standards in `STND`, methods in test fields (`*_METH`) | a `procedure` with each test | per protocol: standards, methods and grain-size limits declared once per laboratory or contractor, reused across projects |
 | Manual authoring | possible, with the data dictionary at hand | possible, but verbose | designed for a text editor or a spreadsheet |
 
-**Status: v0.1, draft.** Soils only; rock mechanics is out of scope for now. The [specification](spec/gdp-0.1-spec.md) is in English, with a [Romanian translation](spec/gdp-0.1-spec.ro.md); the [schema](gdp-0.1.schema.json) is normative over both.
+**Status: v0.2, draft.** Soils only; rock mechanics is out of scope for now. The [specification](spec/gdp-0.2-spec.md) is in English, with a [Romanian translation](spec/gdp-0.2-spec.ro.md); the [schema](gdp-0.2.schema.json) is normative over both. Before 1.0, each minor version (0.2, 0.3, …) may contain incompatible changes; they are listed in [CHANGELOG](CHANGELOG.md).
 
 ## Package structure
 
 ```
 project.gdp  (zip)
 ├── manifest.toml          identity: format, version, project (uuid), producer, profiles
-├── campaigns/<id>.toml    procedural context per campaign: [standards], [methods], [fractions]
+├── campaigns/<id>.toml    stage of the project: period, purpose, contractor, default protocols
+├── protocols/<id>.toml    how a laboratory or contractor works: [standards], [methods], [fractions]
 ├── points.csv             investigation points (borehole, cpt, dp, trial_pit, well)
 ├── units.csv              optional: geotechnical units
 ├── layers.csv             described layering, each layer optionally in a unit
@@ -38,7 +39,7 @@ If a zip has no `manifest.toml` at its root but holds a single folder that has o
 
 The main rules:
 
-- **One standard and one method per test, per campaign.** Each campaign file declares the standard and the method of every test it contains. A different standard or method means a different campaign. A sample can override the campaign of its point, for example a verification duplicate tested elsewhere.
+- **One standard and one method per test, from one protocol.** A protocol file declares how a laboratory or a field contractor works: the standard and the method of each test it covers, and the grain-size limits. A laboratory keeps a few protocol files and copies them unchanged into every project. A campaign (a stage of the project) lists its default protocols; a sample or a CPT test can name other protocols (`LABY-PIP`, or `LABY-PIP+LABY-IMM`), which take precedence for the tests they declare. A verification duplicate tested elsewhere names the other laboratory's protocol.
 - **A package is a complete snapshot of one project.** The project has a mandatory `project.uuid`, generated once and kept across package versions (without GDP tools: `uuidgen` on macOS and Linux, `New-Guid` in Windows PowerShell). Importing a package replaces everything stored for that project, so many packages can share one database without key collisions.
 - **Spreadsheet-friendly CSV.** A table may use either of the two dialects that spreadsheets write, depending on regional settings: `,` with a decimal point, or `;` with a decimal comma. Each file's dialect is read from its header row. Dates are ISO (`2026-10-14`) and files are UTF-8, so a table prepared with the GDP columns and saved as "CSV UTF-8" is valid as it is.
 - **Fixed SI units.** Each unit is written in the header (`depth[m]`, `qc[MPa]`), spelled as in UCUM, and there is no unit option.
@@ -55,18 +56,26 @@ F1,borehole,697412.35,634988.10,52.40,8.00,2026-10-14,2026-10-14,"rotary, dry, �
 CPT1,cpt,697414.80,634986.55,52.38,10.20,2026-10-15,2026-10-15,,refusal at 10.20 m
 ```
 
-A campaign file:
+A campaign file and a protocol file:
 
 ```toml
-year = 2026
+# campaigns/C2026.toml
+year      = 2026
+protocols = ["LABY", "CPT-X"]
+```
+
+```toml
+# protocols/LABY.toml
+organisation = "Laborator Y"
 
 [standards]
 water_content = "SR EN ISO 17892-1"
+grain_size    = "SR EN ISO 17892-4"
 atterberg     = "SR EN ISO 17892-12"
-cpt           = "SR EN ISO 22476-1"
 
 [methods]
-atterberg = "fall_cone"
+grain_size = "sieving_hydrometer"
+atterberg  = "fall_cone"
 
 [fractions]
 source = "SR EN ISO 14688-1"
@@ -90,7 +99,7 @@ python3 -m venv .venv && .venv/bin/pip install "jsonschema>=4.18"
    mkdir try && unzip examples/proiect_A.gdp -d try
    ```
 
-2. Open `try/points.csv`, `try/layers.csv` or `try/lab/index.csv` in a text editor or a spreadsheet, and `try/campaigns/C2026.toml` in a text editor. The descriptions are in Romanian, as in the project they come from; GDP content can be in any language.
+2. Open `try/points.csv`, `try/layers.csv` or `try/lab/index.csv` in a text editor or a spreadsheet, and `try/campaigns/C2026.toml` or `try/protocols/LABY.toml` in a text editor. The descriptions are in Romanian, as in the project they come from; GDP content can be in any language.
 
 3. Run the validator:
 
@@ -107,11 +116,11 @@ python3 -m venv .venv && .venv/bin/pip install "jsonschema>=4.18"
    1 errors, 0 warnings
    ```
 
-5. Restore the date. Then delete the `atterberg` line from `[standards]` in `try/campaigns/C2026.toml` and run with `--draft`: the missing standard is listed as something still to fill in, not as an error.
+5. Restore the date. Then delete the `atterberg` line from `[standards]` in `try/protocols/LABY.toml` and run with `--draft`: the missing standard is listed as something still to fill in, not as an error.
 
    ```
    missing:
-   campaigns/C2026.toml::standards.atterberg E11 atterberg has data in campaign C2026 but no standard is declared
+   protocols/LABY.toml::standards.atterberg E11 protocol LABY declares atterberg without a standard, and atterberg has data with it
    0 errors, 0 warnings, 1 missing
    ```
 
@@ -130,12 +139,12 @@ Report problems (a wrong rule, a validator bug, an error in the specification) i
 
 | Path | What |
 |---|---|
-| [`gdp-0.1.schema.json`](gdp-0.1.schema.json) | The source of truth: tables, fields, types, units, keys, vocabularies, registries, validation rules and message templates. |
-| [`spec/gdp-0.1-spec.md`](spec/gdp-0.1-spec.md) | Specification. |
-| [`spec/gdp-0.1-spec.ro.md`](spec/gdp-0.1-spec.ro.md) | Specification, Romanian translation. |
+| [`gdp-0.2.schema.json`](gdp-0.2.schema.json) | The source of truth: tables, fields, types, units, keys, vocabularies, registries, validation rules and message templates. |
+| [`spec/gdp-0.2-spec.md`](spec/gdp-0.2-spec.md) | Specification. |
+| [`spec/gdp-0.2-spec.ro.md`](spec/gdp-0.2-spec.ro.md) | Specification, Romanian translation. |
 | [`locales/`](locales/) | Optional localizations: labels, synonyms and validator messages (Romanian). |
 | [`gdp_validator/`](gdp_validator/), [`gdp_validate.py`](gdp_validate.py) | Reference validator: library and command line. |
-| [`gdp_db.py`](gdp_db.py) | Imports packages into a multi-project SQLite database (DDL in [`gdp-0.1.db.sql`](gdp-0.1.db.sql), generated). |
+| [`gdp_db.py`](gdp_db.py) | Imports packages into a multi-project SQLite database (DDL in [`gdp-0.2.db.sql`](gdp-0.2.db.sql), generated). |
 
 ## Validator
 
@@ -177,6 +186,8 @@ Importing into SQLite (packages with errors are refused):
 ```bash
 .venv/bin/python gdp_db.py load db.sqlite examples/proiect_A.gdp examples/proiect_B.gdp
 ```
+
+A package replaces the data stored for its `project.uuid`. If that uuid is stored with a different `project.id`, for example because a manifest was copied from another project, the import is refused unless `--replace` is given.
 
 Tests: `.venv/bin/pip install "pytest>=8" && .venv/bin/python -m pytest`.
 

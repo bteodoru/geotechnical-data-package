@@ -1,5 +1,5 @@
--- GDP v0.1: baza de date multi-proiect (SQLite).
--- Generat din gdp-0.1.schema.json de gdp_db.py. Nu se editează de mână.
+-- GDP v0.2: multi-project database (SQLite).
+-- Generated from gdp-0.2.schema.json by gdp_db.py. Do not edit by hand.
 
 PRAGMA foreign_keys = ON;
 
@@ -26,22 +26,41 @@ CREATE TABLE campaigns (
   description   TEXT,
   organisation  TEXT,
   year          INTEGER,
-  fractions_source TEXT,
-  clay_upper_mm    REAL,   -- limitele rezolvate (registru sau custom)
-  silt_upper_mm    REAL,
-  sand_upper_mm    REAL,
-  gravel_upper_mm  REAL,
   PRIMARY KEY (project_key, campaign_id)
 );
 
-CREATE TABLE campaign_procedures (
+CREATE TABLE protocols (
+  project_key   INTEGER NOT NULL REFERENCES projects(project_key) ON DELETE CASCADE,
+  protocol_id   TEXT NOT NULL,
+  description   TEXT,
+  organisation  TEXT,
+  fractions_source TEXT,
+  clay_upper_mm    REAL,   -- resolved limits (registry or custom)
+  silt_upper_mm    REAL,
+  sand_upper_mm    REAL,
+  gravel_upper_mm  REAL,
+  PRIMARY KEY (project_key, protocol_id)
+);
+
+-- One row per test a protocol declares; standard and method come from the same protocol.
+CREATE TABLE protocol_procedures (
+  project_key  INTEGER NOT NULL,
+  protocol_id  TEXT NOT NULL,
+  test         TEXT NOT NULL,
+  standard     TEXT,
+  method       TEXT,
+  PRIMARY KEY (project_key, protocol_id, test),
+  FOREIGN KEY (project_key, protocol_id) REFERENCES protocols(project_key, protocol_id) ON DELETE CASCADE
+);
+
+CREATE TABLE campaign_protocols (
   project_key  INTEGER NOT NULL,
   campaign_id  TEXT NOT NULL,
-  test         TEXT NOT NULL,
-  standard     TEXT NOT NULL,
-  method       TEXT,
-  PRIMARY KEY (project_key, campaign_id, test),
-  FOREIGN KEY (project_key, campaign_id) REFERENCES campaigns(project_key, campaign_id) ON DELETE CASCADE
+  protocol_id  TEXT NOT NULL,
+  position     INTEGER NOT NULL,   -- order in the campaign file
+  PRIMARY KEY (project_key, campaign_id, protocol_id),
+  FOREIGN KEY (project_key, campaign_id) REFERENCES campaigns(project_key, campaign_id) ON DELETE CASCADE,
+  FOREIGN KEY (project_key, protocol_id) REFERENCES protocols(project_key, protocol_id) ON DELETE CASCADE
 );
 
 CREATE TABLE points (
@@ -104,15 +123,13 @@ CREATE TABLE samples (
   project_key INTEGER NOT NULL REFERENCES projects(project_key) ON DELETE CASCADE,
   sample_id TEXT NOT NULL,
   point_id TEXT NOT NULL,
-  campaign_id TEXT NOT NULL,
   depth_top REAL NOT NULL, -- [m]
   depth_base REAL, -- [m]
   kind TEXT NOT NULL,
   source_file TEXT,
   remarks TEXT,
   PRIMARY KEY (project_key, sample_id),
-  FOREIGN KEY (project_key, point_id) REFERENCES points(project_key, point_id) ON DELETE CASCADE,
-  FOREIGN KEY (project_key, campaign_id) REFERENCES campaigns(project_key, campaign_id) ON DELETE CASCADE
+  FOREIGN KEY (project_key, point_id) REFERENCES points(project_key, point_id) ON DELETE CASCADE
 );
 
 CREATE TABLE lab_index (
@@ -161,12 +178,32 @@ CREATE TABLE cpt_data (
   FOREIGN KEY (project_key, test_id) REFERENCES cpt_tests(project_key, test_id) ON DELETE CASCADE
 );
 
+CREATE TABLE sample_protocols (
+  project_key  INTEGER NOT NULL,
+  sample_id    TEXT NOT NULL,
+  protocol_id  TEXT NOT NULL,
+  position     INTEGER NOT NULL,   -- order in samples.protocol
+  PRIMARY KEY (project_key, sample_id, protocol_id),
+  FOREIGN KEY (project_key, sample_id) REFERENCES samples(project_key, sample_id) ON DELETE CASCADE,
+  FOREIGN KEY (project_key, protocol_id) REFERENCES protocols(project_key, protocol_id) ON DELETE CASCADE
+);
+
+CREATE TABLE cpt_test_protocols (
+  project_key  INTEGER NOT NULL,
+  test_id      TEXT NOT NULL,
+  protocol_id  TEXT NOT NULL,
+  position     INTEGER NOT NULL,   -- order in cpt_tests.protocol
+  PRIMARY KEY (project_key, test_id, protocol_id),
+  FOREIGN KEY (project_key, test_id) REFERENCES cpt_tests(project_key, test_id) ON DELETE CASCADE,
+  FOREIGN KEY (project_key, protocol_id) REFERENCES protocols(project_key, protocol_id) ON DELETE CASCADE
+);
+
 CREATE INDEX ix_layers_interval ON layers(project_key, point_id, depth_top, depth_base);
 CREATE INDEX ix_samples_point ON samples(project_key, point_id);
 
--- Probă + punct + campanie efectivă + unitate dedusă din adâncime (join pe interval).
+-- Sample + point + campaign of the point + unit derived from depth (interval join).
 CREATE VIEW v_sample_context AS
-SELECT s.project_key, pr.id AS project_id, s.sample_id, s.point_id, s.campaign_id,
+SELECT s.project_key, pr.id AS project_id, s.sample_id, s.point_id, p.campaign_id,
        s.depth_top, s.depth_base,
        CASE WHEN s.depth_base IS NULL THEN s.depth_top
             ELSE (s.depth_top + s.depth_base) / 2.0 END AS depth_ref,
@@ -182,21 +219,78 @@ LEFT JOIN layers l
                                ELSE (s.depth_top + s.depth_base) / 2.0 END)
       AND ((CASE WHEN s.depth_base IS NULL THEN s.depth_top
                  ELSE (s.depth_top + s.depth_base) / 2.0 END) < l.depth_base
-           OR l.depth_base = p.final_depth);  -- ultimul strat include baza
+           OR l.depth_base = p.final_depth);  -- the last layer includes its base
 
--- Rezultate de laborator cu contextul complet: unitate, campanie, limite granulometrice.
+-- Protocols that apply to a sample: its own (priority 0), then those of its point's campaign (priority 1).
+CREATE VIEW v_sample_protocol_candidates AS
+SELECT sp.project_key, sp.sample_id, sp.protocol_id, 0 AS priority
+FROM sample_protocols sp
+UNION ALL
+SELECT s.project_key, s.sample_id, cp.protocol_id, 1 AS priority
+FROM samples s
+JOIN points p ON p.project_key = s.project_key AND p.point_id = s.point_id
+JOIN campaign_protocols cp ON cp.project_key = p.project_key AND cp.campaign_id = p.campaign_id;
+
+-- Effective standard and method of each test, per sample: from the first protocol (by priority) that
+-- declares the test. The validator ensures that one priority level never declares a test twice.
+CREATE VIEW v_sample_procedures AS
+WITH c AS (
+  SELECT k.project_key, k.sample_id, k.priority, q.protocol_id, q.test, q.standard, q.method
+  FROM v_sample_protocol_candidates k
+  JOIN protocol_procedures q ON q.project_key = k.project_key AND q.protocol_id = k.protocol_id)
+SELECT project_key, sample_id, test, standard, method, protocol_id
+FROM c
+WHERE priority = (SELECT min(d.priority) FROM c d
+                  WHERE d.project_key = c.project_key AND d.sample_id = c.sample_id AND d.test = c.test);
+
+-- Effective grain-size fraction limits per sample, resolved like a test, independently of grain_size.
+CREATE VIEW v_sample_fractions AS
+WITH c AS (
+  SELECT k.project_key, k.sample_id, k.priority, pt.protocol_id, pt.fractions_source,
+         pt.clay_upper_mm, pt.silt_upper_mm, pt.sand_upper_mm, pt.gravel_upper_mm
+  FROM v_sample_protocol_candidates k
+  JOIN protocols pt ON pt.project_key = k.project_key AND pt.protocol_id = k.protocol_id
+  WHERE pt.fractions_source IS NOT NULL)
+SELECT project_key, sample_id, protocol_id, fractions_source,
+       clay_upper_mm, silt_upper_mm, sand_upper_mm, gravel_upper_mm
+FROM c
+WHERE priority = (SELECT min(d.priority) FROM c d
+                  WHERE d.project_key = c.project_key AND d.sample_id = c.sample_id);
+
+-- Protocols that apply to a CPT test: its own (priority 0), then those of its point's campaign (priority 1).
+CREATE VIEW v_cpt_test_protocol_candidates AS
+SELECT tp.project_key, tp.test_id, tp.protocol_id, 0 AS priority
+FROM cpt_test_protocols tp
+UNION ALL
+SELECT t.project_key, t.test_id, cp.protocol_id, 1 AS priority
+FROM cpt_tests t
+JOIN points p ON p.project_key = t.project_key AND p.point_id = t.point_id
+JOIN campaign_protocols cp ON cp.project_key = p.project_key AND cp.campaign_id = p.campaign_id;
+
+-- Effective standard and method per CPT test.
+CREATE VIEW v_cpt_test_procedures AS
+WITH c AS (
+  SELECT k.project_key, k.test_id, k.priority, q.protocol_id, q.test, q.standard, q.method
+  FROM v_cpt_test_protocol_candidates k
+  JOIN protocol_procedures q ON q.project_key = k.project_key AND q.protocol_id = k.protocol_id)
+SELECT project_key, test_id, test, standard, method, protocol_id
+FROM c
+WHERE priority = (SELECT min(d.priority) FROM c d
+                  WHERE d.project_key = c.project_key AND d.test_id = c.test_id AND d.test = c.test);
+
+-- Laboratory results with their full context: unit, campaign, grain-size limits, liquid limit method.
 CREATE VIEW v_lab AS
 SELECT c.project_id, c.sample_id, c.point_id, c.depth_ref, c.unit_id, c.campaign_id,
        li.w, li.wL, li.wP, li.rho, li.rho_s, li.clay, li.silt, li.sand, li.gravel,
-       cp.fractions_source, cp.clay_upper_mm,
-       (SELECT method FROM campaign_procedures q
-         WHERE q.project_key = c.project_key AND q.campaign_id = c.campaign_id
+       f.fractions_source, f.clay_upper_mm,
+       (SELECT q.method FROM v_sample_procedures q
+         WHERE q.project_key = c.project_key AND q.sample_id = c.sample_id
            AND q.test = 'atterberg') AS wL_method
 FROM v_sample_context c
 JOIN lab_index li ON li.project_key = c.project_key AND li.sample_id = c.sample_id
-JOIN campaigns cp ON cp.project_key = c.project_key AND cp.campaign_id = c.campaign_id;
+LEFT JOIN v_sample_fractions f ON f.project_key = c.project_key AND f.sample_id = c.sample_id;
 
--- Fiecare adâncime CPT cu unitatea stratului punctului testului.
+-- Each CPT depth with the unit of the layer of the test's point.
 CREATE VIEW v_cpt AS
 SELECT d.project_key, t.point_id, d.test_id, d.depth, d.qc, d.fs, d.u, l.unit_id
 FROM cpt_data d
@@ -204,4 +298,4 @@ JOIN cpt_tests t ON t.project_key = d.project_key AND t.test_id = d.test_id
 JOIN points p    ON p.project_key = d.project_key AND p.point_id = t.point_id
 LEFT JOIN layers l ON l.project_key = d.project_key AND l.point_id = t.point_id
                   AND l.depth_top <= d.depth
-                  AND (d.depth < l.depth_base OR l.depth_base = p.final_depth);  -- ultimul strat include baza
+                  AND (d.depth < l.depth_base OR l.depth_base = p.final_depth);  -- the last layer includes its base

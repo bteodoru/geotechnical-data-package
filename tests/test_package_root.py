@@ -12,10 +12,12 @@ def _zip(pkg: Path, dest: Path, prefix: str, extra: dict[str, bytes] | None = No
     with zipfile.ZipFile(dest, "w") as z:
         if dirs:
             z.writestr(prefix, b"")
+        written = set()
         for f in sorted(p for p in pkg.rglob("*") if p.is_file()):
             rel = f.relative_to(pkg).as_posix()
-            if dirs and "/" in rel:
-                z.writestr(prefix + rel.rsplit("/", 1)[0] + "/", b"")
+            if dirs and "/" in rel and (folder := rel.rsplit("/", 1)[0]) not in written:
+                written.add(folder)
+                z.writestr(prefix + folder + "/", b"")
             z.write(f, prefix + rel)
         for name, data in (extra or {}).items():
             z.writestr(name, data)
