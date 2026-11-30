@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Spec §10–§11 (English and Romanian): the mapping to AGS 4 was checked field by field against the AGS 4.2 dictionary, by converting `proiect_A` into a file the AGS checker accepts. Water levels map to WSTG and WSTD (WSTK is an AGS 3 group); the CPT groups are CPTG and CPTT in AGS 4.2 (SCPG and SCPT in 4.0–4.1.1). The table now names the AGS heading of each field and the values that have no place in AGS (protocol identity, campaign year, diacritics under AGS Rule 1).
+
 ## 0.2.0
 
 Format version 0.2. It is not compatible with 0.1: a 0.1 package must be updated (`version = "0.2"`) before the 0.2 tools accept it. Before 1.0, each minor version may contain incompatible changes.
