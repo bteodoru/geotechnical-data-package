@@ -6,7 +6,7 @@ GDP (Geotechnical Data Package) is a format for the factual data of a geotechnic
 
 Compared with AGS 4 and DIGGS:
 
-| | AGS 4 | DIGGS 2.6 | GDP |
+| | AGS 4 | DIGGS 3.0 | GDP |
 |---|---|---|---|
 | Layout | one or more `.ags` files, each with several groups (GROUP/HEADING/UNIT/TYPE rows) | one XML/GML document: `samplingFeature`, `sample`, `observation`, `measurement`… with nested properties | one CSV per table |
 | Names | abbreviated codes (`GEOL_TOP`) | namespaced XML elements (`totalMeasuredDepth`) | readable names with the unit in the header (`depth_top[m]`) |
@@ -193,7 +193,7 @@ Tests: `.venv/bin/pip install "pytest>=8" && .venv/bin/python -m pytest`.
 
 ## Relation to AGS and DIGGS
 
-GDP builds mainly on AGS 4. From it, GDP takes the organisation of data into one table per kind of record, the link from records to their source documents (`FILE_FSET`), and linear referencing: `LOCA_CNGE`, `LOCA_OFFS` and `LOCA_ALID` become `station`, `offset` and `alignment`, with a fixed unit and a sign convention added. AGS 4 also groups locations by investigation phase (`LOCA_CLST`). GDP campaigns play a similar role; the standards and methods of the tests are not in the campaign but in protocol files, which the campaign lists and a sample or a CPT test can override. DIGGS 2.6 describes the same kind of location with a `Locality` (`route`, `station`, `offset`, `offsetDirection`), which any sampling feature can have, boreholes included. GDP's signed offset converts to the DIGGS pair `offset` and `offsetDirection`, so GDP locations can be mapped to either format, although the structures are not identical. GDP is meant to work alongside AGS 4 and DIGGS rather than replace them.
+GDP builds mainly on AGS 4. From it, GDP takes the organisation of data into one table per kind of record, the link from records to their source documents (`FILE_FSET`), and linear referencing: `LOCA_CNGE`, `LOCA_OFFS` and `LOCA_ALID` become `station`, `offset` and `alignment`, with a fixed unit and a sign convention added. AGS 4 also groups locations by investigation phase (`LOCA_CLST`). GDP campaigns play a similar role; the standards and methods of the tests are not in the campaign but in protocol files, which the campaign lists and a sample or a CPT test can override. DIGGS 3.0 describes the same kind of location with a `Locality` (`route`, `station`, `offset`, `offsetDirection`), which any sampling feature can have, boreholes included. There `station` and `offset` are lengths with a unit and `offsetDirection` is `right` or `left`, looking along the line, so GDP's `station` converts directly and its signed offset converts to the pair `offset` and `offsetDirection`. GDP locations can therefore be mapped to either format, although the structures are not identical. GDP is meant to work alongside AGS 4 and DIGGS rather than replace them.
 
 ## License
 
